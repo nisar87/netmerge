@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.23.9
+
+- **"Update now" installs the newest version.** NetMerge offered the update it found at its last check, even if that was days ago. On one PC that slept for several days with the window open, clicking "Update now" installed a version that was already five days and several releases old. When the last check is more than 30 minutes old, NetMerge now checks again before downloading, so it always installs the newest version. If it cannot reach GitHub at that moment, nothing is installed and the window says so; try again once the internet is back.
+
 ## 3.23.8
 
 - **Waking from sleep is always noticed.** If the PC went to sleep at the exact moment NetMerge was updating its numbers, NetMerge missed the wake: it kept old connection checks and did not refresh its network engine, which could leave connections slow or failing after a long sleep. NetMerge now notices the wake in that case too and refreshes once.
