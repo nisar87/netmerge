@@ -30,6 +30,9 @@ var (
 var updateAPI = "https://api.github.com" // overridden in tests by NETMERGE_UPDATE_API
 var updateWeb = "https://github.com"     // used when GitHub's API refuses (it allows 60 checks an hour per address)
 
+// updateInfoFresh is how long the result of a check is trusted for installing; older, it is checked again first
+const updateInfoFresh = 30 * time.Minute
+
 type UpdateState struct {
 	Current   string `json:"current"`
 	Latest    string `json:"latest"`
@@ -273,6 +276,21 @@ func installUpdate() error {
 		updMu.Unlock()
 		logf("update already under way (%s); a second request to install it was left alone", upd.Status)
 		return nil
+	}
+	// what the window offers comes from the last successful check, which can be days old (a PC that slept with
+	// the window open): check again first, so the newest version is installed and not the one offered back then
+	if upd.Available && upd.Status == "idle" && time.Since(time.Unix(upd.Checked, 0)) > updateInfoFresh {
+		was, age := upd.Latest, time.Since(time.Unix(upd.Checked, 0)).Round(time.Minute)
+		updMu.Unlock()
+		checkUpdate(true)
+		updMu.Lock()
+		if upd.Error != "" {
+			msg := upd.Error
+			updMu.Unlock()
+			logf("update: the information about %s was %s old and checking again failed: %s", was, age, msg)
+			return fmt.Errorf("could not check for the newest version first: %s", msg)
+		}
+		logf("update: the information about %s was %s old; checked again, the newest is %s", was, age, upd.Latest)
 	}
 	if !upd.Available || upd.Status != "idle" {
 		updMu.Unlock()
