@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.23.10
+
+- **The window's numbers keep moving on slow-to-answer PCs.** On some PCs Windows takes seconds to report how many bytes each connection has carried, mostly just after start-up or waking from sleep, and the window's numbers stood still while NetMerge waited. NetMerge asked Windows for these numbers three times every second; it now asks once, so those pauses are much shorter.
+
 ## 3.23.9
 
 - **"Update now" installs the newest version.** NetMerge offered the update it found at its last check, even if that was days ago. On one PC that slept for several days with the window open, clicking "Update now" installed a version that was already five days and several releases old. When the last check is more than 30 minutes old, NetMerge now checks again before downloading, so it always installs the newest version. If it cannot reach GitHub at that moment, nothing is installed and the window says so; try again once the internet is back.
