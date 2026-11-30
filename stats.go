@@ -248,8 +248,7 @@ func sample(slow bool) {
 		s = getSettings()
 		sampleClock.step("matching connections to the settings", time.Now())
 	}
-	counters := ifCounters()
-	c64 := ifCounters64()
+	counters, c64 := byteCounters()
 	sampleClock.step("reading the byte counters", time.Now())
 	countOfflineUsage(byName, c64)
 	ctrs := map[string]ctrLink{}

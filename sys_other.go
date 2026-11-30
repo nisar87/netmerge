@@ -86,7 +86,7 @@ var fakeBoot = time.Now().Add(-time.Hour)
 
 func ifCounters64() map[int][2]uint64 {
 	out := map[int][2]uint64{}
-	for idx, v := range fakeTot {
+	for idx, v := range ifCounters() { // made-up traffic moves on with each reading, as real counters do
 		out[idx] = [2]uint64{uint64(v[0]), uint64(v[1])}
 	}
 	return out
