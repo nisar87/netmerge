@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.23.11
+
+- **Fewer false problems in the log when the network engine stops.** If NetMerge's network engine stopped part-way through answering (for example while Windows was shutting down), NetMerge read the half answer as if it were complete and logged a confusing problem. It now treats a half answer as no answer and simply tries again on the next update.
+
 ## 3.23.10
 
 - **The window's numbers keep moving on slow-to-answer PCs.** On some PCs Windows takes seconds to report how many bytes each connection has carried, mostly just after start-up or waking from sleep, and the window's numbers stood still while NetMerge waited. NetMerge asked Windows for these numbers three times every second; it now asks once, so those pauses are much shorter.
