@@ -41,12 +41,19 @@ func oldCoreDir() string { return filepath.Join(rootDir, "core") }
 var apiClient = &http.Client{Timeout: 4 * time.Second}
 
 func apiReq(method, path string, body any) ([]byte, int, error) {
+	return apiReqTo(apiAddr, method, path, body)
+}
+
+// apiReqTo asks the engine's controller at addr. A reply cut short (the engine stopped or was closed by Windows
+// while answering) is an error, not a short body: callers used to get half a JSON document with status 200 and
+// logged it as "unexpected end of JSON input".
+func apiReqTo(addr, method, path string, body any) ([]byte, int, error) {
 	var rd io.Reader
 	if body != nil {
 		b, _ := json.Marshal(body)
 		rd = bytes.NewReader(b)
 	}
-	req, _ := http.NewRequest(method, "http://"+apiAddr+path, rd)
+	req, _ := http.NewRequest(method, "http://"+addr+path, rd)
 	req.Header.Set("Authorization", "Bearer "+getSettings().Secret)
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := apiClient.Do(req)
@@ -54,7 +61,10 @@ func apiReq(method, path string, body any) ([]byte, int, error) {
 		return nil, 0, err
 	}
 	defer resp.Body.Close()
-	b, _ := io.ReadAll(resp.Body)
+	b, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, resp.StatusCode, err
+	}
 	return b, resp.StatusCode, nil
 }
 
