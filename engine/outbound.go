@@ -24,9 +24,24 @@ type Line struct {
 	name  string
 	iface string // adapter name; "" = the system's normal route (DIRECT)
 	udp   bool
-	// failures counts recent connect failures, so a broken line is passed over for a short while
+	// failUntil: the whole line is passed over until then (several websites failed on it at once)
 	failUntil atomic.Int64
+	fmu       sync.Mutex
+	hostFail  map[string]int64 // website -> passed over for it until then (only this website)
+	recent    []lineFail       // recent failures, to tell a bad line from one slow website
 }
+
+type lineFail struct {
+	key string
+	at  int64
+}
+
+// lineFailWindow: how long a failure counts; lineFailSites: how many different websites must fail on a line within
+// that time before the whole line is passed over.
+const (
+	lineFailWindow = 10 * time.Second
+	lineFailSites  = 3
+)
 
 func (l *Line) Name() string { return l.name }
 func (l *Line) Type() string { return "Direct" }
@@ -41,13 +56,93 @@ func (l *Line) Base() string {
 
 func (l *Line) healthy() bool { return time.Now().UnixNano() >= l.failUntil.Load() }
 
-// markFailed puts the line last for the next 10 seconds. It is only called when another line made the same
-// connection while this one failed or was still trying: when every line fails the same connection (a server
-// that is down), it is not the lines' fault. (A real PC showed why: nvidia's server timing out on one line
-// pushed every new connection, a whole speed test included, onto the other line.)
-func (l *Line) markFailed() { l.failUntil.Store(time.Now().Add(10 * time.Second).UnixNano()) }
+// healthyFor: the line is not passed over for this website (key "" asks about the whole line only).
+func (l *Line) healthyFor(key string) bool {
+	now := time.Now().UnixNano()
+	if now < l.failUntil.Load() {
+		return false
+	}
+	if key == "" {
+		return true
+	}
+	l.fmu.Lock()
+	until, ok := l.hostFail[key]
+	l.fmu.Unlock()
+	return !ok || now >= until
+}
 
-func (l *Line) markOK() { l.failUntil.Store(0) }
+// markFailed is called when another line made a connection while this one failed or was still trying (when every
+// line fails, it is the website's fault and nothing is marked). The line is then put last for that website for 10
+// seconds. Only when lineFailSites different websites fail on it within that time is the whole line put last: one
+// slow website is not a bad line. (Seen on a real PC: Chrome's error-report server, slow on LAN, put LAN last for
+// everything, and a download that opened its 8 parts in those seconds ran on Wi-Fi alone while LAN was idle.
+// Before that, nvidia's server timing out on one line pushed a whole speed test onto the other.)
+func (l *Line) markFailed(key string) {
+	now := time.Now()
+	until := now.Add(lineFailWindow).UnixNano()
+	if key == "" {
+		l.failUntil.Store(until)
+		return
+	}
+	l.fmu.Lock()
+	defer l.fmu.Unlock()
+	if l.hostFail == nil {
+		l.hostFail = map[string]int64{}
+	}
+	for k, t := range l.hostFail {
+		if t <= now.UnixNano() {
+			delete(l.hostFail, k)
+		}
+	}
+	l.hostFail[key] = until
+	keep := l.recent[:0]
+	for _, f := range l.recent {
+		if now.UnixNano()-f.at < int64(lineFailWindow) {
+			keep = append(keep, f)
+		}
+	}
+	l.recent = append(keep, lineFail{key, now.UnixNano()})
+	sites := map[string]bool{}
+	for _, f := range l.recent {
+		sites[f.key] = true
+	}
+	if len(sites) >= lineFailSites {
+		l.failUntil.Store(until)
+	}
+}
+
+// markOK: the line just made a connection, so it works: nothing is held against it any more for that website, and
+// the whole line is no longer passed over.
+func (l *Line) markOK(key string) {
+	l.failUntil.Store(0)
+	if key == "" {
+		return
+	}
+	l.fmu.Lock()
+	delete(l.hostFail, key)
+	keep := l.recent[:0]
+	for _, f := range l.recent {
+		if f.key != key {
+			keep = append(keep, f)
+		}
+	}
+	l.recent = keep
+	l.fmu.Unlock()
+}
+
+// failKey names the website a connection goes to, for markFailed/healthyFor: its name, or else its address.
+func failKey(m *Metadata) string {
+	if m == nil {
+		return ""
+	}
+	if h := m.ruleHost(); h != "" {
+		return strings.ToLower(h)
+	}
+	if m.DstIP.IsValid() {
+		return m.DstIP.String()
+	}
+	return ""
+}
 
 type Reject struct{}
 
@@ -242,7 +337,7 @@ func (r *Router) resolvePlan(target string, m *Metadata) (*plan, error) {
 			continue
 		}
 		seen[k] = true
-		if l.healthy() {
+		if l.healthyFor(failKey(m)) {
 			good = append(good, l)
 		} else {
 			later = append(later, l)
@@ -319,7 +414,7 @@ func (d *dialer) dialTCP(ctx context.Context, p *plan, m *Metadata) (net.Conn, *
 		case r := <-results:
 			pending--
 			if r.err == nil {
-				r.l.markOK()
+				r.l.markOK(failKey(m))
 				if r.l != p.lines[0] {
 					d.e.log.Infof("[TCP] %s: %s did not connect in time, used %s instead", m.RemoteAddress(), p.lines[0].name, r.l.name)
 					// the lines that started earlier failed or are still trying while this one connected
@@ -327,7 +422,7 @@ func (d *dialer) dialTCP(ctx context.Context, p *plan, m *Metadata) (net.Conn, *
 						if l == r.l {
 							break
 						}
-						l.markFailed()
+						l.markFailed(failKey(m))
 					}
 				}
 				cancel()
@@ -345,7 +440,7 @@ func (d *dialer) dialTCP(ctx context.Context, p *plan, m *Metadata) (net.Conn, *
 			d.e.log.Debugf("[TCP] %s via %s: %v", m.RemoteAddress(), r.l.name, r.err)
 			if isDestinationError(r.err) {
 				// the website itself said no (the line works): another line would hear the same answer
-				r.l.markOK()
+				r.l.markOK(failKey(m))
 				cancel()
 				go func(n int) {
 					for i := 0; i < n; i++ {
