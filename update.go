@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -32,6 +33,13 @@ var updateWeb = "https://github.com"     // used when GitHub's API refuses (it a
 
 // updateInfoFresh is how long the result of a check is trusted for installing; older, it is checked again first
 const updateInfoFresh = 30 * time.Minute
+
+// What the window shows when the update cannot be downloaded because the internet is not reachable; the
+// technical reason (which contains the download address) goes only to the log.
+var (
+	errDownloadUnreachable = errors.New("Could not reach GitHub to download the update. Check the internet connection, then try again.")
+	errDownloadInterrupted = errors.New("The download of the update was interrupted. Check the internet connection, then try again.")
+)
 
 type UpdateState struct {
 	Current   string `json:"current"`
@@ -319,7 +327,9 @@ func installUpdate() error {
 	defer cancel()
 	resp, err := httpGet(ctx, asset)
 	if err != nil {
-		return fail(fmt.Errorf("download failed: %v", err))
+		// the window shows this to the user: say what to do, and keep the technical reason in the log
+		logf("update: the download could not start: %v", err)
+		return fail(errDownloadUnreachable)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != 200 {
@@ -352,7 +362,8 @@ func installUpdate() error {
 		}
 		if rerr != nil {
 			f.Close()
-			return fail(fmt.Errorf("download interrupted: %v", rerr))
+			logf("update: the download stopped after %d bytes: %v", got, rerr)
+			return fail(errDownloadInterrupted)
 		}
 	}
 	f.Close()

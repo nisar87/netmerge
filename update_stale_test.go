@@ -95,3 +95,60 @@ func TestInstallWithOldInformationAndNoInternetInstallsNothing(t *testing.T) {
 		t.Fatalf("%d downloads", downloads)
 	}
 }
+
+// "Update now" while the internet has just gone (a Wi-Fi that dropped a moment ago) tells the user what to do in
+// plain words; the technical reason, with the download address, stays out of the window.
+func TestInstallWithNoInternetSaysSoPlainly(t *testing.T) {
+	rootDir = t.TempDir()
+	t.Setenv("NETMERGE_UPDATE_API", "test")
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	gone := srv.URL
+	srv.Close() // nothing answers there any more
+	updMu.Lock()
+	saved := upd
+	upd = UpdateState{Status: "idle", Available: true, Latest: "98.0.0", Checked: time.Now().Unix(),
+		asset: gone + "/v98.0.0/NetMerge.exe", sha: strings.Repeat("ab", 32)}
+	updMu.Unlock()
+	defer func() { updMu.Lock(); upd = saved; updMu.Unlock() }()
+
+	err := installUpdate()
+	if err != errDownloadUnreachable {
+		t.Fatalf("install: %v, want %v", err, errDownloadUnreachable)
+	}
+	s := updateSnapshot()
+	if s.Status != "idle" || s.Error != errDownloadUnreachable.Error() {
+		t.Fatalf("status %q, error %q", s.Status, s.Error)
+	}
+	if strings.Contains(s.Error, gone) || strings.Contains(s.Error, "dial tcp") {
+		t.Fatalf("the window would show the technical reason: %q", s.Error)
+	}
+}
+
+// A download cut off part-way says so plainly too.
+func TestInstallInterruptedDownloadSaysSoPlainly(t *testing.T) {
+	rootDir = t.TempDir()
+	t.Setenv("NETMERGE_UPDATE_API", "test")
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Length", "2000000")
+		w.Write(make([]byte, 1000))
+		w.(http.Flusher).Flush()
+		conn, _, err := w.(http.Hijacker).Hijack()
+		if err == nil {
+			conn.Close()
+		}
+	}))
+	defer srv.Close()
+	updMu.Lock()
+	saved := upd
+	upd = UpdateState{Status: "idle", Available: true, Latest: "98.0.0", Checked: time.Now().Unix(),
+		asset: srv.URL + "/v98.0.0/NetMerge.exe", sha: strings.Repeat("ab", 32)}
+	updMu.Unlock()
+	defer func() { updMu.Lock(); upd = saved; updMu.Unlock() }()
+
+	if err := installUpdate(); err != errDownloadInterrupted {
+		t.Fatalf("install: %v, want %v", err, errDownloadInterrupted)
+	}
+	if s := updateSnapshot(); s.Status != "idle" {
+		t.Fatalf("status %q", s.Status)
+	}
+}
