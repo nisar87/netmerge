@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.23.12
+
+- **One slow website no longer pushes a whole download onto one line.** When a line did not connect to a website within 1.2 seconds and another line did, NetMerge put that line last for *every* new connection for 10 seconds. On a real PC, Chrome's error-report server (a.nel.cloudflare.com) answered slowly on LAN. A download that opened its 8 parts a few seconds later then ran entirely on Wi-Fi, while LAN stood idle for the whole download. Now the line goes last only for that website. The whole line is put last only when 3 different websites fail on it within 10 seconds, which is what a real line problem looks like. A connection that works on the line clears it again.
+
 ## 3.23.11
 
 - **Fewer false problems in the log when the network engine stops.** If NetMerge's network engine stopped part-way through answering (for example while Windows was shutting down), NetMerge read the half answer as if it were complete and logged a confusing problem. It now treats a half answer as no answer and simply tries again on the next update.

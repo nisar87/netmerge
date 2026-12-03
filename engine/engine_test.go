@@ -314,12 +314,12 @@ func TestRouterPlanAndFallbackOrder(t *testing.T) {
 		t.Fatal("consistent hashing should keep one site on one line")
 	}
 	// a line that lost a connection another line made goes to the back
-	p1.lines[0].markFailed()
+	p1.lines[0].markFailed("")
 	p3, _ := r.resolvePlan("SLOT1", m)
 	if p3.lines[0].name != "LINK2" {
 		t.Fatalf("failing line first: %s", p3.lines[0].name)
 	}
-	p1.lines[0].markOK()
+	p1.lines[0].markOK("")
 	// choices survive a reload
 	r2, _ := newRouter(c)
 	r2.keepChoices(r)
@@ -434,5 +434,50 @@ func TestReloadReusesUnchangedLists(t *testing.T) {
 	c, _ := e.loadList(p)
 	if c == a || !c.Has("tracker.example") {
 		t.Fatal("a changed list was not read again")
+	}
+}
+
+// One slow website does not make a whole line look bad: the line goes last only for that website. Several
+// different websites failing on the line at once do put the whole line last. (Real PC: Chrome's error-report
+// server, slow on LAN, sent a download's 8 parts, opened seconds later, all to Wi-Fi.)
+func TestOneSlowWebsiteDoesNotDemoteTheLine(t *testing.T) {
+	c := &Config{
+		Proxies: []ProxyConfig{{Name: "LINK1", Type: "direct", InterfaceName: "eth"}, {Name: "LINK2", Type: "direct", InterfaceName: "wifi"}},
+		Groups:  []GroupConfig{{Name: "PICK", Type: "select", Proxies: []string{"LINK1", "LINK2"}}},
+	}
+	r, err := newRouter(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := func(host string) string {
+		p, _ := r.resolvePlan("PICK", &Metadata{SniffHost: host, DstPort: 443})
+		return p.lines[0].name
+	}
+	lan := r.outs["LINK1"].(*Line)
+
+	lan.markFailed("a.nel.cloudflare.com")
+	if first("a.nel.cloudflare.com") != "LINK2" {
+		t.Fatal("the slow website should try the other line first")
+	}
+	if first("release-assets.githubusercontent.com") != "LINK1" {
+		t.Fatal("one slow website must not push other websites off the line")
+	}
+	lan.markOK("a.nel.cloudflare.com")
+	if first("a.nel.cloudflare.com") != "LINK1" {
+		t.Fatal("a connection that worked clears the website's mark")
+	}
+
+	lan.markFailed("one.example")
+	lan.markFailed("two.example")
+	if first("other.example") != "LINK1" {
+		t.Fatal("two websites are not yet a bad line")
+	}
+	lan.markFailed("three.example")
+	if first("other.example") != "LINK2" {
+		t.Fatal("three different websites failing at once: the whole line goes last")
+	}
+	lan.markOK("other.example")
+	if first("other.example") != "LINK1" {
+		t.Fatal("a working connection on the line brings it back")
 	}
 }
