@@ -91,20 +91,15 @@ func main() {
 	// before merging starts (its VPN would clash with NetMerge's own adapter)
 	removeVPNTestLeftovers()
 	if running, _, _, _ := engine.Status(); !running && getSettings().MergeOnLaunch {
-		// at Windows start-up the adapters may not be ready yet, so keep trying for a couple of minutes
+		// at Windows start-up the adapters may not be ready yet, or no connection may be made for a while
 		go safely("auto start", func() {
-			for i := 0; i < 30 && !manualPower.Load(); i++ {
-				if r, _, _, _ := engine.Status(); r {
-					return
-				}
-				err := engine.Start()
-				if err == nil {
-					return
-				}
-				logf("start on launch failed (try %d): %v", i+1, err)
-				time.Sleep(5 * time.Second)
-				getAdapters(true)
-			}
+			startOnLaunch(
+				func() bool { r, _, _, _ := engine.Status(); return r },
+				func() bool { return len(activeLinks(getSettings())) > 0 },
+				manualPower.Load,
+				engine.Start,
+				time.Sleep,
+			)
 		})
 	} else if running {
 		go engine.Apply()
