@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.23.13
+
+- **"Merge on launch" no longer gives up when the PC starts without internet.** If no connection was there when NetMerge opened, it tried for about two and a half minutes and then stopped trying, so joining Wi-Fi or plugging in a cable later did not start merging until you clicked the switch. NetMerge now waits for a connection and starts merging as soon as one appears. Using the on/off switch yourself still ends the wait.
+- **A clearer message when an update cannot be downloaded.** If you press "Update now" just as the internet drops, the window now says GitHub could not be reached and to check your internet connection, instead of showing a technical error.
+
 ## 3.23.12
 
 - **One slow website no longer pushes a whole download onto one line.** When a line did not connect to a website within 1.2 seconds and another line did, NetMerge put that line last for *every* new connection for 10 seconds. On a real PC, Chrome's error-report server (a.nel.cloudflare.com) answered slowly on LAN. A download that opened its 8 parts a few seconds later then ran entirely on Wi-Fi, while LAN stood idle for the whole download. Now the line goes last only for that website. The whole line is put last only when 3 different websites fail on it within 10 seconds, which is what a real line problem looks like. A connection that works on the line clears it again.
