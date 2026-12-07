@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.23.14
+
+- **A VPN or proxy app's tunnel is no longer merged as an extra connection.** Apps such as Happ, v2rayN, Hiddify or Clash add their own "Tunnel" adapter to Windows. NetMerge took it for a separate internet connection and merged it next to your real cable or Wi-Fi, although everything sent through the tunnel travels over that same real connection anyway. NetMerge now ignores these tunnel adapters, as it already did for other VPNs and virtual adapters, and merges only your real connections.
+
 ## 3.23.13
 
 - **"Merge on launch" no longer gives up when the PC starts without internet.** If no connection was there when NetMerge opened, it tried for about two and a half minutes and then stopped trying, so joining Wi-Fi or plugging in a cable later did not start merging until you clicked the switch. NetMerge now waits for a connection and starts merging as soon as one appears. Using the on/off switch yourself still ends the wait.
