@@ -27,8 +27,11 @@ var (
 	adapterAt    time.Time
 )
 
+// virtualHints mark adapters that are not a line of their own: virtual machines, VPNs and proxy apps' tunnel
+// adapters (Happ, v2rayN, Hiddify, Clash and others name theirs "… Tunnel" and send everything over a real line anyway).
 var virtualHints = []string{"virtual", "hyper-v", "vmware", "virtualbox", "vpn", "sonicwall", "tap-", "wintun",
-	"wireguard", "meta", "netmerge", "loopback", "pseudo", "fortinet", "cisco anyconnect", "zerotier", "tailscale", "npcap", "teredo"}
+	"wireguard", "meta", "netmerge", "loopback", "pseudo", "fortinet", "cisco anyconnect", "zerotier", "tailscale", "npcap", "teredo",
+	"tunnel", "xray", "v2ray", "sing-box", "sing-tun", "clash", "mihomo"}
 
 func isVirtual(name, desc string) bool {
 	s := strings.ToLower(name + " " + desc)
