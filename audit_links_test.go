@@ -237,6 +237,23 @@ func TestKindDetection(t *testing.T) {
 	}
 }
 
+// A proxy app's tunnel adapter (on one PC "happ-xray", "Happ Tunnel", 100 Gbps) carries its traffic over the real
+// line, so it is not a line of its own; NetMerge merged it next to Ethernet.
+func TestTunnelAdaptersAreNotLines(t *testing.T) {
+	for _, c := range [][2]string{
+		{"happ-xray", "Happ Tunnel"},
+		{"v2rayN", "v2rayN Tunnel"},
+		{"singbox_tun", "sing-tun Tunnel"},
+		{"Clash", "Clash Tunnel"},
+		{"Mihomo", "Meta Tunnel"},
+		{"OpenVPN Data Channel Offload", "OpenVPN Data Channel Offload"},
+	} {
+		if !isVirtual(c[0], c[1]) {
+			t.Errorf("%s / %s is taken for a real line", c[0], c[1])
+		}
+	}
+}
+
 func TestEverythingKeyedByNameNotKind(t *testing.T) {
 	// capacity memory, probe state and quality are looked up by adapter name, so two Wi-Fi never share them
 	freshSettings(t)
