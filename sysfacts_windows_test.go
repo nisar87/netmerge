@@ -18,3 +18,15 @@ func TestSysFacts(t *testing.T) {
 		t.Fatal("no boot time")
 	}
 }
+
+// PowerShell's answers must come back as UTF-8 whatever the PC's console code page is (names were garbled on a
+// Russian Windows)
+func TestPowerShellOutputUTF8(t *testing.T) {
+	out, err := powershell(`Write-Output ([string][char]0x0411 + [char]0x00e9 + [char]0x4e2d)`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.TrimSpace(string(out)); got != "Бé中" {
+		t.Fatalf("got %q (% x)", got, out)
+	}
+}

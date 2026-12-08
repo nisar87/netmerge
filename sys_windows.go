@@ -3,6 +3,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -32,9 +33,14 @@ func hiddenCmd(name string, args ...string) *exec.Cmd {
 	return c
 }
 
+// powershell runs a script and returns what it printed, always as UTF-8. Left alone, PowerShell writes in the PC's
+// old console code page (866 on a Russian Windows), so names such as "Беспроводная сеть" or "Майкрософт Windows"
+// arrived garbled.
 func powershell(script string) ([]byte, error) {
+	script = "[Console]::OutputEncoding=New-Object System.Text.UTF8Encoding $false\n" + script
 	c := hiddenCmd("powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script)
-	return c.Output()
+	out, err := c.Output()
+	return bytes.TrimPrefix(out, []byte("\xef\xbb\xbf")), err
 }
 
 func listAdapters() ([]Adapter, error) {
