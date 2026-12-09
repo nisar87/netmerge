@@ -75,7 +75,11 @@ func stopOwnEngines() {
 		self, _ := os.Executable()
 		if !samePath(exe, self) || !quitOwnEngine(pid) {
 			killPid(pid)
-			waitGone(pid, 2*time.Second)
+			// an engine killed while Windows creates its network adapter can take several seconds to go, and
+			// holds the engine's port until then
+			if !waitGone(pid, 10*time.Second) {
+				logf("an earlier engine is still closing after 10 s")
+			}
 		}
 	}
 	for _, pid := range processesIn(oldCoreDir()) {
