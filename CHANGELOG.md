@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.23.15
+
+- **Merging no longer fails on PCs where Windows is slow to set it up.** When you turn merging on, Windows creates a network adapter for NetMerge. On some PCs this takes more than 15 seconds, and NetMerge gave up at 15 seconds with "The engine did not respond", even though setup was still going. The next try could then fail too, because the stopped attempt was still closing. NetMerge now keeps waiting while setup is still in progress, for up to a minute, and makes sure a stopped attempt has fully closed before it starts again.
+- **Windows and adapter names show correctly on every Windows language.** On Windows in languages other than English, the Windows version and some connection names could show up as garbled characters. They now display correctly.
+
 ## 3.23.14
 
 - **A VPN or proxy app's tunnel is no longer merged as an extra connection.** Apps such as Happ, v2rayN, Hiddify or Clash add their own "Tunnel" adapter to Windows. NetMerge took it for a separate internet connection and merged it next to your real cable or Wi-Fi, although everything sent through the tunnel travels over that same real connection anyway. NetMerge now ignores these tunnel adapters, as it already did for other VPNs and virtual adapters, and merges only your real connections.
