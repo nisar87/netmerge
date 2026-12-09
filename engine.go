@@ -227,7 +227,8 @@ func (e *Engine) startEngine() error {
 		}
 	}()
 
-	deadline := time.Now().Add(15 * time.Second)
+	began := time.Now()
+	deadline, slowSeen := began.Add(startWait), 0
 	for time.Now().Before(deadline) {
 		select {
 		case err := <-exited:
@@ -252,6 +253,9 @@ func (e *Engine) startEngine() error {
 			go e.watch(cmd, exited)
 			return nil
 		}
+		slow := countSince(logPath, logStart, "start-up is slow")
+		deadline = startDeadline(began, deadline, time.Now(), slow > slowSeen)
+		slowSeen = slow
 		time.Sleep(300 * time.Millisecond)
 	}
 	_ = cmd.Process.Kill()
@@ -259,9 +263,56 @@ func (e *Engine) startEngine() error {
 	e.mu.Lock()
 	e.cmd, e.lastError = nil, msg
 	e.mu.Unlock()
-	forgetEngine()
+	// Windows can hold a process that is creating the network adapter for a while after it is killed; until it
+	// is gone it keeps the engine's port, and the next start would fail on it. It stays recorded until then, so
+	// the next start stops it first.
+	select {
+	case <-exited:
+		forgetEngine()
+	case <-time.After(10 * time.Second):
+		logf("the engine that did not respond is still closing after 10 s")
+	}
 	dnsStartFailed(msg)
 	return fmt.Errorf("%s", msg)
+}
+
+// How long NetMerge waits for a new engine to answer. On some PCs Windows takes more than 15 s to create the
+// network adapter; the engine says every 5 s which start-up step is slow, and while it keeps saying so the wait
+// goes on, up to startWaitMax.
+const (
+	startWait    = 15 * time.Second
+	startWaitMax = 60 * time.Second
+	startGrace   = 8 * time.Second
+)
+
+// startDeadline gives the new deadline for an engine start that began at began: a fresh report that start-up is
+// still busy moves it to now+startGrace, never past began+startWaitMax and never earlier than it was.
+func startDeadline(began, deadline, now time.Time, progressed bool) time.Time {
+	if !progressed {
+		return deadline
+	}
+	d := now.Add(startGrace)
+	if limit := began.Add(startWaitMax); d.After(limit) {
+		d = limit
+	}
+	if d.Before(deadline) {
+		return deadline
+	}
+	return d
+}
+
+// countSince counts the lines of p after offset that contain sub.
+func countSince(p string, offset int64, sub string) int {
+	f, err := os.Open(p)
+	if err != nil {
+		return 0
+	}
+	defer f.Close()
+	if _, err := f.Seek(offset, 0); err != nil {
+		return 0
+	}
+	b, _ := io.ReadAll(io.LimitReader(f, 1<<20))
+	return strings.Count(string(b), sub)
 }
 
 func keyOf(links []activeLink) string {
