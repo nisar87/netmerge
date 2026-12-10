@@ -214,27 +214,43 @@ func registerUsageRoutes(mux *http.ServeMux) {
 	}))
 }
 
+// usageWriteFile writes a file; tests replace it to stand for a slow disk.
+var usageWriteFile = os.WriteFile
+
+// usageSaveMu lets one save run at a time. The files are written without usageMu held: on a busy disk a write can
+// take many seconds, and the window's numbers (which add to the usage every second) must not wait for it.
+var usageSaveMu sync.Mutex
+
 func usageSave() {
+	usageSaveMu.Lock()
+	defer usageSaveMu.Unlock()
 	usageMu.Lock()
-	defer usageMu.Unlock()
-	defer saveCountersLocked()
-	if !usageDirty {
-		return
-	}
-	var days []string
-	for k := range usage {
-		days = append(days, k)
-	}
-	sort.Strings(days)
-	for len(days) > 62 {
-		delete(usage, days[0])
-		days = days[1:]
-	}
-	b, _ := json.Marshal(usage)
-	tmp := usagePath() + ".tmp"
-	if logErr("save data usage", os.WriteFile(tmp, b, 0o644)) == nil && logErr("save data usage", os.Rename(tmp, usagePath())) == nil {
+	ctr := countersJSONLocked()
+	var b []byte
+	dirty := usageDirty
+	if dirty {
+		var days []string
+		for k := range usage {
+			days = append(days, k)
+		}
+		sort.Strings(days)
+		for len(days) > 62 {
+			delete(usage, days[0])
+			days = days[1:]
+		}
+		b, _ = json.Marshal(usage)
 		usageDirty = false
 	}
+	usageMu.Unlock()
+	if dirty {
+		tmp := usagePath() + ".tmp"
+		if logErr("save data usage", usageWriteFile(tmp, b, 0o644)) != nil || logErr("save data usage", os.Rename(tmp, usagePath())) != nil {
+			usageMu.Lock()
+			usageDirty = true // try again at the next save
+			usageMu.Unlock()
+		}
+	}
+	saveCounters(ctr)
 }
 
 func usageSaver() {

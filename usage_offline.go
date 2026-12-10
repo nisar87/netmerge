@@ -39,14 +39,23 @@ func usageSetCounters(m map[string]ctrLink) {
 	usageMu.Unlock()
 }
 
-// saveCountersLocked writes the counters next to the usage (called with usageMu held, right after the usage).
-func saveCountersLocked() {
+// countersJSONLocked gives the counters to save next to the usage (called with usageMu held, with the usage), or
+// nil when there are none yet.
+func countersJSONLocked() []byte {
 	if ctrNow == nil {
-		return
+		return nil
 	}
 	b, _ := json.Marshal(ctrSnap{Boot: bootTime().Unix(), At: time.Now().Unix(), Links: ctrNow})
+	return b
+}
+
+// saveCounters writes what countersJSONLocked gave (without usageMu held).
+func saveCounters(b []byte) {
+	if b == nil {
+		return
+	}
 	tmp := countersPath() + ".tmp"
-	if os.WriteFile(tmp, b, 0o644) == nil {
+	if usageWriteFile(tmp, b, 0o644) == nil {
 		_ = os.Rename(tmp, countersPath())
 	}
 }

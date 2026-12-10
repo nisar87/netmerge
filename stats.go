@@ -461,7 +461,9 @@ func sample(slow bool) {
 					}
 					tr.totRx += uint64(dr)
 					tr.totTx += uint64(dtx)
+					sampleClock.step("speeds per connection", time.Now())
 					usageAdd(l.Name, uint64(dr), uint64(dtx))
+					sampleClock.step("adding to the data usage", time.Now())
 				}
 				tr.lastRx, tr.lastTx, tr.have = c[0], c[1], true
 				if c8, ok := c64[a.Index]; ok {
@@ -472,14 +474,17 @@ func sample(slow bool) {
 			tr.have, tr.rx, tr.tx = false, 0, 0
 		}
 		tr.hist = push(tr.hist, tr.rx)
+		sampleClock.step("speeds per connection", time.Now())
 		ls := LinkStat{Name: l.Name, Label: l.Label, Present: present, Enabled: l.Enabled, Weight: l.Weight,
 			Kind: a.Kind, Desc: a.Desc, IP: a.IP, LinkRate: a.LinkRate, Down: tr.rx, Up: tr.tx,
 			Conns: linkConns[l.Name], History: append([]float64(nil), tr.hist...), TotalRx: tr.totRx, TotalTx: tr.totTx,
 			PublicIP: publicIPs[l.Name], SSID: a.SSID}
 		ls.UseDay, ls.UseMonth = usageSum(l.Name, s.QuotaReset)
+		sampleClock.step("adding up the data usage", time.Now())
 		ls.QuotaOut = isQuotaOut(l.Name)
 		ls.Quality = qualityFor(l.Name)
 		ls.Portal = isPortal(l.Name)
+		sampleClock.step("quality and sign-in page per connection", time.Now())
 		ls.Role, ls.Standby = l.Role, running && l.Enabled && present && isStandby(l)
 		if n, on := dispatchSlotsOf(l.Name); on && n == 0 && dispatchSlowOf(l.Name) && running && l.Enabled && present && !ls.Standby {
 			ls.Slow = true
