@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.23.16
+
+- **The speeds and usage in the window no longer freeze while the PC's disk is busy.** Once a minute NetMerge saves how much data each connection has used. On a busy disk that save could take a long time, and while it ran, the speeds and usage in the window stopped updating — sometimes for over a minute. The save now happens in the background, so the numbers keep moving. If NetMerge cannot save the usage, it tries again on the next save.
+
 ## 3.23.15
 
 - **Merging no longer fails on PCs where Windows is slow to set it up.** When you turn merging on, Windows creates a network adapter for NetMerge. On some PCs this takes more than 15 seconds, and NetMerge gave up at 15 seconds with "The engine did not respond", even though setup was still going. The next try could then fail too, because the stopped attempt was still closing. NetMerge now keeps waiting while setup is still in progress, for up to a minute, and makes sure a stopped attempt has fully closed before it starts again.
