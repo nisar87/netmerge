@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.23.17
+
+- **Better clues when NetMerge's window stalls.** On some PCs the speeds in the window sometimes stop for several seconds. When that happens, the diagnostics report (if you have it switched on) now also notes how busy NetMerge, its engine and the PC were at that moment, and how much memory was free. It records only numbers, never the names of programs, websites or files. This tells us what is slowing things down, so we can fix it.
+- **Less noise in the log.** If another program keeps NetMerge's empty crash-report file open, NetMerge no longer writes the same warning about it every hour. It now notes it once.
+
 ## 3.23.16
 
 - **The speeds and usage in the window no longer freeze while the PC's disk is busy.** Once a minute NetMerge saves how much data each connection has used. On a busy disk that save could take a long time, and while it ran, the speeds and usage in the window stopped updating — sometimes for over a minute. The save now happens in the background, so the numbers keep moving. If NetMerge cannot save the usage, it tries again on the next save.
