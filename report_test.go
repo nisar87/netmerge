@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -307,5 +308,23 @@ func TestManyFailuresAreSummedUpWithoutAppsOrWebsites(t *testing.T) {
 	countMu.Unlock()
 	if quiet != "" {
 		t.Fatalf("a quiet minute is summed up: %q", quiet)
+	}
+}
+
+func TestEmptyCrashFileInUseIsLoggedOnce(t *testing.T) {
+	readLog := withTempLog(t)
+	emptyCrashStuck = false
+	removeFile = func(string) error { return errors.New("the file is being used by another process") }
+	t.Cleanup(func() { removeFile, emptyCrashStuck = os.Remove, false })
+	_ = os.WriteFile(dataPath("crash.txt"), nil, 0o644)
+	now := time.Now()
+	st := reportState{Install: "x", LastSent: now.Add(-time.Hour).Unix()}
+	for i := 0; i < 5; i++ { // the report loop asks every hour
+		if why := reportReason(st, now); why != "" {
+			t.Fatalf("empty crash.txt in use: due (%q)", why)
+		}
+	}
+	if n := strings.Count(readLog(), "remove an empty crash.txt"); n != 1 {
+		t.Fatalf("logged %d times, want once:\n%s", n, readLog())
 	}
 }

@@ -94,13 +94,23 @@ func reportLoop() {
 
 // reportReason tells why a report is due now, or "" when none is. A crash report waits in crash.txt; an empty
 // crash.txt holds nothing to send, so it is removed instead of making a report go out every hour.
+var (
+	removeFile      = os.Remove
+	emptyCrashStuck bool // an empty crash.txt could not be removed; used only by the report loop
+)
+
 func reportReason(st reportState, now time.Time) string {
 	p := dataPath("crash.txt")
 	if fi, err := os.Stat(p); err == nil {
 		if fi.Size() > 0 {
 			return fmt.Sprintf("a crash report is waiting (%d bytes)", fi.Size())
 		}
-		_ = logErr("remove an empty crash.txt", os.Remove(p))
+		// another program can hold the file open (an editor, a virus scanner): the failure is logged once a run,
+		// not every hour
+		if err := removeFile(p); err != nil && !emptyCrashStuck {
+			emptyCrashStuck = true
+			_ = logErr("remove an empty crash.txt (not said again until NetMerge restarts)", err)
+		}
 	}
 	if st.LastSent == 0 {
 		return "first report"
