@@ -181,7 +181,7 @@ func probeOne(name string, a Adapter) {
 	if st.portal && !wasPortal {
 		logf("connection %s answers with a sign-in page (hotel or café Wi-Fi)", name)
 		note("warn", "%s needs a sign-in page first (hotel or café Wi-Fi). Open a browser on that network and sign in.", labelFor(getSettings(), name))
-		trayBalloon("Sign-in needed", labelFor(getSettings(), name)+" needs you to sign in on its web page before it has internet.")
+		lineBalloon(name, "Sign-in needed", labelFor(getSettings(), name)+" needs you to sign in on its web page before it has internet.")
 	}
 	if st.dead != was {
 		if st.dead {
@@ -190,9 +190,9 @@ func probeOne(name string, a Adapter) {
 			note("good", "%s is back and joins the merge again", labelFor(getSettings(), name))
 		}
 		if st.dead {
-			trayBalloon("Connection down", labelFor(getSettings(), name)+" is not reaching the internet. It is left out until it recovers.")
+			lineBalloon(name, "Connection down", labelFor(getSettings(), name)+" is not reaching the internet. It is left out until it recovers.")
 		} else {
-			trayBalloon("Connection back", labelFor(getSettings(), name)+" is working again.")
+			lineBalloon(name, "Connection back", labelFor(getSettings(), name)+" is working again.")
 		}
 		logf("connection %s is %s", name, map[bool]string{true: "not reaching the internet - left out until it recovers", false: "back online"}[st.dead])
 		applyNow("connection " + name + " " + map[bool]string{true: "stopped working", false: "works again"}[st.dead])
@@ -200,6 +200,38 @@ func probeOne(name string, a Adapter) {
 	statsMu.Lock()
 	health[name] = linkHealth{ok: st.ok, delay: st.delay, fails: st.fails}
 	statsMu.Unlock()
+}
+
+// lineBalloonGap: a line that keeps dropping out and coming back (a home router showing its own "no internet"
+// page, a weak Wi-Fi) shows at most one pop-up in this time; the window still shows every change.
+const lineBalloonGap = 10 * time.Minute
+
+var (
+	balloonMu   sync.Mutex
+	lastBalloon = map[string]time.Time{} // per line: when its last pop-up was shown
+	heldBalloon = map[string]bool{}      // per line: a pop-up was held back since then (said once in the log)
+)
+
+// balloonDue tells whether a pop-up about this line may be shown now, and notes it as shown when it may.
+func balloonDue(name string, now time.Time) bool {
+	balloonMu.Lock()
+	defer balloonMu.Unlock()
+	if last, ok := lastBalloon[name]; ok && now.Sub(last) < lineBalloonGap {
+		if !heldBalloon[name] {
+			heldBalloon[name] = true
+			logf("connection %s keeps changing; its pop-ups are held back for up to %s", name, lineBalloonGap)
+		}
+		return false
+	}
+	lastBalloon[name] = now
+	delete(heldBalloon, name)
+	return true
+}
+
+func lineBalloon(name, title, text string) {
+	if balloonDue(name, time.Now()) {
+		trayBalloon(title, text)
+	}
 }
 
 // portalResponse: the connectivity-check address answers 204 when the internet is really there. A redirect or a

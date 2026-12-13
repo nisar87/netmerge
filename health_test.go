@@ -446,3 +446,29 @@ func TestReturningLineIsNotCalledSlow(t *testing.T) {
 		t.Fatal("a line far below a tenth of the best one must still be called slow")
 	}
 }
+
+// A line that keeps dropping out and coming back must not fill the screen with pop-ups.
+func TestFlappingLineBalloonsHeldBack(t *testing.T) {
+	balloonMu.Lock()
+	delete(lastBalloon, "Flaky")
+	delete(lastBalloon, "Other")
+	balloonMu.Unlock()
+	t0 := time.Date(2026, 12, 13, 4, 0, 0, 0, time.UTC)
+	if !balloonDue("Flaky", t0) {
+		t.Fatal("the first pop-up must be shown")
+	}
+	for _, d := range []time.Duration{time.Second, time.Minute, 5 * time.Minute, lineBalloonGap - time.Second} {
+		if balloonDue("Flaky", t0.Add(d)) {
+			t.Fatalf("a pop-up %s after the last one was shown", d)
+		}
+	}
+	if !balloonDue("Other", t0.Add(time.Second)) {
+		t.Fatal("another line's pop-up must not be held back")
+	}
+	if !balloonDue("Flaky", t0.Add(lineBalloonGap)) {
+		t.Fatal("a pop-up after the gap must be shown")
+	}
+	if balloonDue("Flaky", t0.Add(lineBalloonGap+time.Minute)) {
+		t.Fatal("the gap must start again from the last pop-up shown")
+	}
+}
