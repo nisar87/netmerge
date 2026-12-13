@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.23.18
+
+- **Fewer pop-ups when a connection keeps dropping out.** If one of your connections kept losing its internet and getting it back (for example when the router shows its own page while its line is down, or on a weak Wi-Fi), NetMerge could show a "Connection down", "Connection back" or "Sign-in needed" pop-up every few minutes. Each connection now shows at most one of these pop-ups every 10 minutes. NetMerge still leaves out a connection that is not working and brings it back as soon as it works, and the window still shows every change.
+
 ## 3.23.17
 
 - **Better clues when NetMerge's window stalls.** On some PCs the speeds in the window sometimes stop for several seconds. When that happens, the diagnostics report (if you have it switched on) now also notes how busy NetMerge, its engine and the PC were at that moment, and how much memory was free. It records only numbers, never the names of programs, websites or files. This tells us what is slowing things down, so we can fix it.
