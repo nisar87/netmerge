@@ -19,6 +19,7 @@ type Adapter struct {
 	Up       bool   `json:"up"`
 	GUID     string `json:"-"`    // Windows adapter id ("{…}"), to match Wi-Fi interfaces
 	SSID     string `json:"ssid"` // Wi-Fi network name, when Windows tells us
+	IfType   int    `json:"-"`    // Windows interface type (71 Wi-Fi, 243/244 mobile broadband), 0 when unknown
 }
 
 var (
@@ -46,12 +47,20 @@ func isVirtual(name, desc string) bool {
 	return false
 }
 
-func kindOf(name, desc string) string {
+// kindOf tells a connection's type from Windows' interface type and, where that does not say, from its name and
+// description. The name is in the language of Windows ("Беспроводная сеть 2" is a Wi-Fi) and descriptions vary
+// ("AIC8800D80 USB WiFi"), so Windows' interface type is believed first. A phone shared over USB still reports
+// itself as Ethernet, so the words decide for those.
+func kindOf(name, desc string, ifType int) string {
 	s := strings.ToLower(name + " " + desc)
 	switch {
+	case ifType == 243 || ifType == 244: // IF_TYPE_WWANPP, IF_TYPE_WWANPP2: mobile broadband
+		return "mobile"
 	case strings.Contains(s, "remote ndis") || strings.Contains(s, "mobile") || strings.Contains(s, "cellular") || strings.Contains(s, "android") || strings.Contains(s, "iphone"):
 		return "mobile"
-	case strings.Contains(s, "wi-fi") || strings.Contains(s, "wireless") || strings.Contains(s, "wlan") || strings.Contains(s, "802.11"):
+	case ifType == 71: // IF_TYPE_IEEE80211
+		return "wifi"
+	case strings.Contains(s, "wi-fi") || strings.Contains(s, "wifi") || strings.Contains(s, "wireless") || strings.Contains(s, "wlan") || strings.Contains(s, "802.11"):
 		return "wifi"
 	}
 	return "ethernet"
@@ -94,7 +103,7 @@ func refreshAdapters() []Adapter {
 		if (isVirtual(a.Name, a.Desc) && !allowVirtual) || a.IP == "" {
 			continue
 		}
-		a.Kind = kindOf(a.Name, a.Desc)
+		a.Kind = kindOf(a.Name, a.Desc, a.IfType)
 		out = append(out, a)
 	}
 	if hasWifi(out) {
