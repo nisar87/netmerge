@@ -18,7 +18,7 @@ func setAdapters(list ...Adapter) {
 }
 
 func ad(name, desc, ip string, idx int) Adapter {
-	return Adapter{Name: name, Desc: desc, Index: idx, IP: ip, Gateway: "192.168.1.1", LinkRate: "300 Mbps", Up: true, Kind: kindOf(name, desc)}
+	return Adapter{Name: name, Desc: desc, Index: idx, IP: ip, Gateway: "192.168.1.1", LinkRate: "300 Mbps", Up: true, Kind: kindOf(name, desc, 0)}
 }
 
 func freshSettings(t *testing.T) {
@@ -226,13 +226,35 @@ func TestKindDetection(t *testing.T) {
 		{"Ethernet 5", "Remote NDIS based Internet Sharing Device", "mobile"},
 		{"Ethernet 3", "Apple Mobile Device Ethernet", "mobile"},
 		{"Cellular", "Qualcomm Snapdragon X55 5G Mobile Broadband", "mobile"},
+		{"Wi-Fi 2", "AIC8800D80 USB WiFi", "wifi"},
 	}
 	for _, c := range cases {
-		if got := kindOf(c.name, c.desc); got != c.want {
+		if got := kindOf(c.name, c.desc, 0); got != c.want {
 			t.Errorf("%s / %s: %s, want %s", c.name, c.desc, got, c.want)
 		}
 		if isVirtual(c.name, c.desc) {
 			t.Errorf("%s / %s is taken for a virtual adapter", c.name, c.desc)
+		}
+	}
+}
+
+// Windows names connections in its own language and some USB Wi-Fi sticks describe themselves in words NetMerge
+// does not look for; Windows' interface type still says what they are. A phone shared over USB says Ethernet (6).
+func TestKindFromInterfaceType(t *testing.T) {
+	cases := []struct {
+		name, desc string
+		ifType     int
+		want       string
+	}{
+		{"Беспроводная сеть 2", "AIC8800D80 USB", 71, "wifi"},
+		{"WLAN-Verbindung", "USB 802.11n Adapter", 71, "wifi"},
+		{"Сотовая связь", "Fibocom L850-GL", 243, "mobile"},
+		{"Ethernet 2", "Remote NDIS based Internet Sharing Device", 6, "mobile"},
+		{"Подключение по локальной сети", "Realtek PCIe GbE Family Controller", 6, "ethernet"},
+	}
+	for _, c := range cases {
+		if got := kindOf(c.name, c.desc, c.ifType); got != c.want {
+			t.Errorf("%s / %s (type %d): %s, want %s", c.name, c.desc, c.ifType, got, c.want)
 		}
 	}
 }
