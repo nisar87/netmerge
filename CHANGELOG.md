@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.23.19
+
+- **USB Wi-Fi adapters are recognised as Wi-Fi.** Some USB Wi-Fi adapters call themselves "WiFi" (without a hyphen), and on Windows in languages other than English the connection has a translated name. NetMerge could then treat such a Wi-Fi as a cable connection: it got the wrong label and could be preferred over a real cable connection. NetMerge now asks Windows what kind of connection each one is, so Wi-Fi and mobile connections are recognised whatever their name.
+
 ## 3.23.18
 
 - **Fewer pop-ups when a connection keeps dropping out.** If one of your connections kept losing its internet and getting it back (for example when the router shows its own page while its line is down, or on a weak Wi-Fi), NetMerge could show a "Connection down", "Connection back" or "Sign-in needed" pop-up every few minutes. Each connection now shows at most one of these pop-ups every 10 minutes. NetMerge still leaves out a connection that is not working and brings it back as soon as it works, and the window still shows every change.
