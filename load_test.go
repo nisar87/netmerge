@@ -32,6 +32,13 @@ func TestDescribeLoadTellsWhoWasBusy(t *testing.T) {
 	if got := describeLoad(a, c, 12); !strings.Contains(got, "the engine was not running") {
 		t.Fatalf("no engine: %q", got)
 	}
+	// the runtime's garbage collection estimate can exceed NetMerge's own processor time (every processor counted
+	// during a pause); it is capped at what NetMerge used
+	g := b
+	g.gcCPU = a.gcCPU + 100*time.Second
+	if got := describeLoad(a, g, 32); !strings.Contains(got, "NetMerge used 5% of one processor (garbage collection 5%,") {
+		t.Fatalf("garbage collection above NetMerge's own share: %q", got)
+	}
 	// unknown parts are left out; no first reading gives nothing
 	if got := describeLoad(loadReading{at: t0, own: time.Second}, loadReading{at: t0.Add(10 * time.Second), own: 3 * time.Second}, 4); got != "NetMerge used 20% of one processor, the engine was not running" {
 		t.Fatalf("partial: %q", got)

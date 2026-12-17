@@ -78,7 +78,13 @@ func describeLoad(a, b loadReading, cpus int) string {
 		p := "NetMerge used " + pct(b.own-a.own, wall) + " of one processor"
 		var gc []string
 		if b.gcCPU > a.gcCPU {
-			gc = append(gc, "garbage collection "+pct(b.gcCPU-a.gcCPU, wall))
+			// the runtime's estimate counts every processor as collecting while the program is paused, so on a PC
+			// with many processors it can exceed what NetMerge used at all; it is never more than that
+			g := b.gcCPU - a.gcCPU
+			if own := b.own - a.own; g > own {
+				g = own
+			}
+			gc = append(gc, "garbage collection "+pct(g, wall))
 		}
 		if n := b.gcCycles - a.gcCycles; b.gcCycles >= a.gcCycles && n > 0 {
 			gc = append(gc, fmt.Sprintf("%d collection(s)", n))
