@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.23.20
+
+- **More accurate clues when NetMerge's window stalls.** On PCs with many processors, the note in the diagnostics report (if you have it switched on) about how busy NetMerge was during a stall could say that NetMerge's memory clean-up took far more time than NetMerge used at all. That figure is now correct, so it no longer points us at the wrong cause. Nothing else changes in how NetMerge works.
+
 ## 3.23.19
 
 - **USB Wi-Fi adapters are recognised as Wi-Fi.** Some USB Wi-Fi adapters call themselves "WiFi" (without a hyphen), and on Windows in languages other than English the connection has a translated name. NetMerge could then treat such a Wi-Fi as a cable connection: it got the wrong label and could be preferred over a real cable connection. NetMerge now asks Windows what kind of connection each one is, so Wi-Fi and mobile connections are recognised whatever their name.
