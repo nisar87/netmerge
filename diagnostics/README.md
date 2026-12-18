@@ -34,7 +34,8 @@ every start and stop of merging and who asked for it, connections appearing, goi
 settings changes, failures that used to be dropped silently (with the place in the code), errors the window met,
 update steps (including the updater script's own log), and once a minute the counts of failed connections per line
 and cause (`tcp.LINK2.timeout=3`) and of failed health checks. A stall of the sampler of 5 seconds or more says how busy NetMerge (and its garbage
-collection), the engine and the whole PC were during it and how much memory was free. Website names are never written to it.
+collection), the engine and the whole PC were during it and how much memory was free, with NetMerge's own page faults. If
+Windows started NetMerge with low priority (Task Scheduler does), a line at the start says so and that it was raised. Website names are never written to it.
 
 ## Who reads them
 

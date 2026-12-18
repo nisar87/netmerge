@@ -18,6 +18,7 @@ import (
 const uiPort = 9196
 
 func main() {
+	raised := raisePriority() // before the engine branch: the engine carries all the traffic
 	// "NetMerge.exe -engine -d <folder>": run as NetMerge's own network engine (started by NetMerge itself)
 	if len(os.Args) > 1 && os.Args[1] == "-engine" {
 		nmengine.Version = appVersion
@@ -76,6 +77,9 @@ func main() {
 	initLog()
 	logf("NetMerge starting (folder %s)", rootDir)
 	logStartFacts(*background)
+	if raised != "" {
+		logf("started with low priority (%s); raised to normal", raised)
+	}
 	checkLastRun()
 	go countsLoop()
 	loadSettings()

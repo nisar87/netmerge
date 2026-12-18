@@ -59,4 +59,5 @@ func platformLoad(r *loadReading) {
 	if ok, _, _ := pGlobalMemoryStatusEx.Call(uintptr(unsafe.Pointer(&m))); ok != 0 {
 		r.memFree, r.memTotal = m.AvailPhys, m.TotalPhys
 	}
+	r.workingSet, r.pageFaults = memoryUse()
 }

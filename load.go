@@ -22,6 +22,8 @@ type loadReading struct {
 	engine            time.Duration // the engine's processor time (0 when not known)
 	sysBusy, sysTotal time.Duration // all processors together, busy and in total (0 when not known)
 	memFree, memTotal uint64        // the PC's memory, bytes (0 when not known)
+	workingSet        uint64        // NetMerge's memory kept in RAM (0 when not known)
+	pageFaults        uint32        // how often NetMerge touched memory Windows had taken out of its working set
 }
 
 // stallExplain: a sampler held up this long gets a line saying how busy NetMerge, the engine and the PC were.
@@ -112,6 +114,10 @@ func describeLoad(a, b loadReading, cpus int) string {
 	}
 	if b.heap > 0 {
 		s += fmt.Sprintf("; NetMerge's heap %d MB", b.heap>>20)
+	}
+	if b.workingSet > 0 {
+		// many page faults with little processor time: NetMerge was waiting for its own memory to come back
+		s += fmt.Sprintf(", %d MB in memory, %d page faults", b.workingSet>>20, b.pageFaults-a.pageFaults)
 	}
 	return strings.TrimPrefix(s, "; ")
 }
