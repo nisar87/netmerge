@@ -237,9 +237,10 @@ func setAutoStart(on bool) error {
 		if err != nil {
 			return fmt.Errorf("%v: %s", err, strings.TrimSpace(string(out)))
 		}
-		// schtasks' defaults would stop NetMerge after 72 hours and never start it on battery power
+		// schtasks' defaults would stop NetMerge after 72 hours, never start it on battery power and run it below
+		// normal priority (7; 4 is normal)
 		if out, err := hiddenCmd("powershell", "-NoProfile", "-Command",
-			"$s=New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -StartWhenAvailable;"+
+			"$s=New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -StartWhenAvailable -Priority 4;"+
 				"Set-ScheduledTask -TaskName NetMerge -Settings $s | Out-Null").CombinedOutput(); err != nil {
 			logf("autostart: could not relax the task limits: %v %s", err, strings.TrimSpace(string(out)))
 		}

@@ -22,6 +22,15 @@ func TestDescribeLoadTellsWhoWasBusy(t *testing.T) {
 		t.Fatalf("describeLoad =\n %q\nwant\n %q", got, want)
 	}
 
+	// NetMerge's own memory: how much is kept in RAM, and the page faults during the stall only
+	w := b
+	w.workingSet, w.pageFaults = 30<<20, 5100
+	aw := a
+	aw.pageFaults = 100
+	if got := describeLoad(aw, w, 12); got != want+", 30 MB in memory, 5000 page faults" {
+		t.Fatalf("memory in use: %q", got)
+	}
+
 	// an engine that restarted or stopped is said so, not given a nonsense share
 	c := b
 	c.enginePID = 43
