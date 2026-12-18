@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.23.21
+
+- **NetMerge is no longer pushed aside when the PC is busy.** When NetMerge starts with Windows, Windows gives it a lower priority than your other programs, and the part of NetMerge that carries your internet traffic got the same low priority. On a busy PC, NetMerge could then be left waiting for several seconds: the speeds in the window stopped, and connections could slow down. NetMerge now runs at the same normal priority as your other programs. You do not need to change anything.
+- **Better clues if it still stalls.** The diagnostics report (if you have it switched on) now also notes whether Windows started NetMerge with a low priority, and how NetMerge's own memory was doing during a stall. It records only numbers, never the names of programs, websites or files.
+
 ## 3.23.20
 
 - **More accurate clues when NetMerge's window stalls.** On PCs with many processors, the note in the diagnostics report (if you have it switched on) about how busy NetMerge was during a stall could say that NetMerge's memory clean-up took far more time than NetMerge used at all. That figure is now correct, so it no longer points us at the wrong cause. Nothing else changes in how NetMerge works.
