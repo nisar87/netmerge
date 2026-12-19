@@ -17,14 +17,15 @@ func TestScrubTakesOutWhatPointsAtAPerson(t *testing.T) {
 	in := `2026-11-13 10:00:00  device 192.168.1.37: mac=a4:5e:60:12:34:56 name="Ali's iPhone"
 2026-11-13 10:00:01  problem: save settings: open C:\Users\Nisar Ahmad\NetMerge\data\settings.json.tmp: denied (settings.go:112)
 2026-11-13 10:00:02  public 39.45.123.200 ipv6 2400:adc5:1a3::12 fe80::1%12 host=desktop-ab12
-2026-11-13 10:00:03  engine 3.18.1 at 15:04:05 build 26100.2314`
+2026-11-13 10:00:03  engine 3.18.1 at 15:04:05 build 26100.2314
+2026-11-13 10:00:04  update: the download could not start: Get "https://files.example/asset/6fa6?sig=s1gnature&jwt=t0ken": EOF`
 	out := scrub(in)
-	for _, bad := range []string{"192.168.1.37", "a4:5e:60", "Ali", "Nisar", "39.45.123", "2400:adc5", "fe80::1", "desktop-ab12"} {
+	for _, bad := range []string{"192.168.1.37", "a4:5e:60", "Ali", "Nisar", "39.45.123", "2400:adc5", "fe80::1", "desktop-ab12", "s1gnature", "t0ken"} {
 		if strings.Contains(out, bad) {
 			t.Errorf("%q still in the scrubbed text:\n%s", bad, out)
 		}
 	}
-	for _, keep := range []string{"192.168.x.x", "39.45.x.x", `C:\Users\(user)\NetMerge`, "3.18.1", "15:04:05", "26100.2314", "settings.go:112", "2026-11-13 10:00:03"} {
+	for _, keep := range []string{"192.168.x.x", "39.45.x.x", `C:\Users\(user)\NetMerge`, "3.18.1", "15:04:05", "26100.2314", "settings.go:112", "2026-11-13 10:00:03", "https://files.example/asset/6fa6", ": EOF"} {
 		if !strings.Contains(out, keep) {
 			t.Errorf("%q missing from the scrubbed text:\n%s", keep, out)
 		}

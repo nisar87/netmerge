@@ -391,12 +391,15 @@ var (
 	reMAC     = regexp.MustCompile(`(?i)\b(?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2}\b`)
 	reUser    = regexp.MustCompile(`(?i)([a-z]:\\(?:users|documents and settings)\\)[^\\":\r\n]+`)
 	reName    = regexp.MustCompile(`(name|host)=("[^"]*"|\S+)`)
+	reQuery   = regexp.MustCompile(`(https?://[^\s"?]+)\?[^\s"]+`)
 	reTimeHMS = regexp.MustCompile(`^\d\d:\d\d(:\d\d)?$`)
 )
 
 // scrub takes out what could point at a person: the last two parts of IPv4 addresses, IPv6 and hardware
-// addresses, the Windows user name in folder paths, and device names.
+// addresses, the Windows user name in folder paths, device names, and what follows the "?" in links (a download link
+// carries a temporary access key there).
 func scrub(s string) string {
+	s = reQuery.ReplaceAllString(s, "$1?(left out)")
 	s = reMAC.ReplaceAllString(s, "(hw-address)")
 	s = reIPv6.ReplaceAllStringFunc(s, func(m string) string {
 		if reTimeHMS.MatchString(m) || strings.Count(m, ":") < 2 || !strings.ContainsAny(strings.ToLower(m), "abcdef") && !strings.Contains(m, "::") {
