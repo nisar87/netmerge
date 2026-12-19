@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.23.22
+
+- **Merging no longer stays off after a connection drops for a moment.** On a very busy PC, NetMerge sometimes has to restart the part of it that carries your internet traffic. If your only connection happened to drop at that same moment (for example Wi-Fi reconnecting), merging was turned off and stayed off, even after the connection was back. NetMerge now waits for the connection and starts merging again by itself. If you turn merging off yourself, it stays off.
+- **Diagnostics reports hold less.** If an update download failed, the report (if you have it switched on) could include the temporary download link in full. The part of a link that can hold a temporary key is now left out.
+
 ## 3.23.21
 
 - **NetMerge is no longer pushed aside when the PC is busy.** When NetMerge starts with Windows, Windows gives it a lower priority than your other programs, and the part of NetMerge that carries your internet traffic got the same low priority. On a busy PC, NetMerge could then be left waiting for several seconds: the speeds in the window stopped, and connections could slow down. NetMerge now runs at the same normal priority as your other programs. You do not need to change anything.
