@@ -31,6 +31,7 @@ type Engine struct {
 	working       map[string]bool // lines that worked when the engine last loaded its settings
 	reloads       int             // config reloads; a reload resets the engine's selectors, so the dispatcher sets them again
 	apiFails      int
+	stops         int // how often merging was stopped, so a restart that is still waiting notices a later stop
 }
 
 var engine = &Engine{}
@@ -402,9 +403,14 @@ func (e *Engine) restartAfter(why string) {
 		return
 	}
 	logf("%s - restarting", why)
+	stops := e.stopCount()
 	time.Sleep(2 * time.Second)
+	if e.stopCount() != stops {
+		return // merging was turned off (or NetMerge is quitting) meanwhile
+	}
 	if err := e.Start(); err != nil {
 		logf("auto-restart failed: %v", err)
+		startAgain(e, stops)
 	}
 }
 
@@ -448,6 +454,7 @@ func (e *Engine) Stop() {
 	cmd := e.cmd
 	was := e.running
 	e.running, e.cmd = false, nil
+	e.stops++
 	e.mu.Unlock()
 	if cmd != nil && cmd.Process != nil {
 		stopEngineProcess(procOf{cmd.Process.Pid})
@@ -458,6 +465,12 @@ func (e *Engine) Stop() {
 	if was {
 		note("info", "Merging stopped")
 	}
+}
+
+func (e *Engine) stopCount() int {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.stops
 }
 
 // Apply writes the config and hot-reloads the engine.
@@ -475,9 +488,17 @@ func (e *Engine) Apply() error {
 	_, code, err := apiReq("PUT", "/configs?force=true", map[string]string{"path": configPath()})
 	if err != nil || (code != 204 && code != 200) {
 		logf("hot reload failed (code %d, %v) - restarting engine", code, err)
+		before := e.stopCount()
 		e.Stop()
 		time.Sleep(time.Second)
-		return e.Start()
+		if e.stopCount() != before+1 {
+			return nil // merging was turned off (or NetMerge is quitting) meanwhile
+		}
+		err := e.Start()
+		if err != nil {
+			startAgain(e, before+1)
+		}
+		return err
 	}
 	now := workingLines()
 	e.mu.Lock()
