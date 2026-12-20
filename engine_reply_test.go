@@ -22,7 +22,7 @@ func TestAPIReplyCutShortIsAnError(t *testing.T) {
 	}))
 	defer srv.Close()
 	addr := strings.TrimPrefix(srv.URL, "http://")
-	if b, _, err := apiReqTo(addr, "GET", "/connections", nil); err == nil {
+	if b, _, err := apiReqTo(apiClient, addr, "GET", "/connections", nil); err == nil {
 		t.Fatalf("cut-short reply accepted: %q", b)
 	}
 
@@ -30,7 +30,7 @@ func TestAPIReplyCutShortIsAnError(t *testing.T) {
 		_, _ = w.Write([]byte(`{"connections":[]}`))
 	}))
 	defer ok.Close()
-	b, code, err := apiReqTo(strings.TrimPrefix(ok.URL, "http://"), "GET", "/connections", nil)
+	b, code, err := apiReqTo(apiClient, strings.TrimPrefix(ok.URL, "http://"), "GET", "/connections", nil)
 	if err != nil || code != 200 || string(b) != `{"connections":[]}` {
 		t.Fatalf("whole reply: %q %d %v", b, code, err)
 	}

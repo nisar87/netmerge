@@ -41,14 +41,22 @@ func oldCoreDir() string { return filepath.Join(rootDir, "core") }
 
 var apiClient = &http.Client{Timeout: 4 * time.Second}
 
+// reloadClient asks the engine to load new settings. On a very busy PC that can take longer than 4 s; giving up then
+// restarted an engine that was only slow, which cut every connection and left merging off until the new one was up
+// (minutes, on such a PC). An engine that really hangs is found by Check meanwhile.
+var (
+	reloadClient = &http.Client{Timeout: 20 * time.Second}
+	reloadAddr   = apiAddr // swapped by tests
+)
+
 func apiReq(method, path string, body any) ([]byte, int, error) {
-	return apiReqTo(apiAddr, method, path, body)
+	return apiReqTo(apiClient, apiAddr, method, path, body)
 }
 
 // apiReqTo asks the engine's controller at addr. A reply cut short (the engine stopped or was closed by Windows
 // while answering) is an error, not a short body: callers used to get half a JSON document with status 200 and
 // logged it as "unexpected end of JSON input".
-func apiReqTo(addr, method, path string, body any) ([]byte, int, error) {
+func apiReqTo(client *http.Client, addr, method, path string, body any) ([]byte, int, error) {
 	var rd io.Reader
 	if body != nil {
 		b, _ := json.Marshal(body)
@@ -57,7 +65,7 @@ func apiReqTo(addr, method, path string, body any) ([]byte, int, error) {
 	req, _ := http.NewRequest(method, "http://"+addr+path, rd)
 	req.Header.Set("Authorization", "Bearer "+getSettings().Secret)
 	req.Header.Set("Content-Type", "application/json")
-	resp, err := apiClient.Do(req)
+	resp, err := client.Do(req)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -477,16 +485,23 @@ func (e *Engine) stopCount() int {
 func (e *Engine) Apply() error {
 	e.applyMu.Lock()
 	defer e.applyMu.Unlock()
+	// what the settings written now contain: a line that changes while the engine loads them needs another reload
+	key, now := activeKey(), workingLines()
 	if err := writeConfig(); err != nil {
 		return err
 	}
 	syncShareFirewall()
-	running, _, _, _ := e.Status()
+	running, _, started, _ := e.Status()
 	if !running {
 		return nil
 	}
-	_, code, err := apiReq("PUT", "/configs?force=true", map[string]string{"path": configPath()})
+	began := time.Now()
+	_, code, err := apiReqTo(reloadClient, reloadAddr, "PUT", "/configs?force=true", map[string]string{"path": configPath()})
 	if err != nil || (code != 204 && code != 200) {
+		if running, _, since, _ := e.Status(); !running || !since.Equal(started) {
+			logf("the settings were not taken as the engine was stopped or restarted meanwhile")
+			return nil // turned off, or restarted by Check: a new engine starts with the new settings
+		}
 		logf("hot reload failed (code %d, %v) - restarting engine", code, err)
 		before := e.stopCount()
 		e.Stop()
@@ -500,9 +515,11 @@ func (e *Engine) Apply() error {
 		}
 		return err
 	}
-	now := workingLines()
+	if took := time.Since(began); took >= 2*time.Second {
+		logf("the engine took %.1f s to load the settings", took.Seconds())
+	}
 	e.mu.Lock()
-	e.appliedKey = activeKey()
+	e.appliedKey = key
 	e.reloads++
 	before := e.working
 	e.working = now

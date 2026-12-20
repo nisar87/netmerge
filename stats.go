@@ -84,8 +84,8 @@ type Snapshot struct {
 }
 
 type linkTrack struct {
-	lastRx, lastTx uint32
-	have           bool
+	lastRx, lastTx uint64
+	have, wide     bool // a last reading is there / it came from the 64-bit counters
 	rx, tx         float64
 	hist           []float64
 	totRx, totTx   uint64
@@ -439,36 +439,30 @@ func sample(slow bool) {
 			}
 			tr.idx, tr.desc = a.Index, a.Desc
 			if c, ok := counters[a.Index]; ok {
+				now, wide := c64[a.Index]
+				if !wide {
+					now = [2]uint64{uint64(c[0]), uint64(c[1])}
+				}
 				if tr.have {
-					dr, dtx := c[0]-tr.lastRx, c[1]-tr.lastTx // uint32 wrap-safe
 					// A reading that comes right after a stall (no sample for >2.2 s) or right behind another one
 					// (<0.5 s) is not trusted for the speed shown: the previous speed is kept for that tick. The
 					// bytes still count towards the totals, so usage stays exact.
-					// A counter that restarted (adapter unplugged and plugged in again) reads as billions of bytes
-					// in one second: such a reading is thrown away, for the speed and for the usage.
-					if !plausibleDelta(dr, dtx, dtC, a.LinkRate) {
-						logf("%s: ignored an impossible counter reading (%d bytes in, %d out in %.1f s)", l.Name, dr, dtx, dtC)
-						dr, dtx = 0, 0
-					} else if dtC > counterGap {
-						// after sleep or hibernation (or a long stall) a USB adapter's counter has often restarted;
-						// over hours, a restarted 32-bit counter still looks like a believable speed, so a reading
-						// across such a gap is not counted (no traffic flows while the PC sleeps anyway)
-						if dr > 0 || dtx > 0 {
-							logf("%s: not counting %d bytes in, %d out read across a %.0f s gap", l.Name, dr, dtx, dtC)
-						}
-						dr, dtx = 0, 0
-					} else if dtC >= 0.5 && dtC <= 2.2 {
+					dr, dtx, what := countedBytes([2]uint64{tr.lastRx, tr.lastTx}, now, tr.wide && wide, dtC, a.LinkRate)
+					switch {
+					case what != "":
+						logf("%s: %s", l.Name, what)
+					case dtC >= 0.5 && dtC <= 2.2:
 						tr.rx, tr.tx = float64(dr)/dtC, float64(dtx)/dtC
 					}
-					tr.totRx += uint64(dr)
-					tr.totTx += uint64(dtx)
+					tr.totRx += dr
+					tr.totTx += dtx
 					sampleClock.step("speeds per connection", time.Now())
-					usageAdd(l.Name, uint64(dr), uint64(dtx))
+					usageAdd(l.Name, dr, dtx)
 					sampleClock.step("adding to the data usage", time.Now())
 				}
-				tr.lastRx, tr.lastTx, tr.have = c[0], c[1], true
-				if c8, ok := c64[a.Index]; ok {
-					ctrs[l.Name] = ctrLink{Idx: a.Index, Desc: a.Desc, Rx: c8[0], Tx: c8[1]}
+				tr.lastRx, tr.lastTx, tr.have, tr.wide = now[0], now[1], true, wide
+				if wide {
+					ctrs[l.Name] = ctrLink{Idx: a.Index, Desc: a.Desc, Rx: now[0], Tx: now[1]}
 				}
 			}
 		} else {
