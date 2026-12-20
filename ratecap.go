@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"strconv"
 	"strings"
 )
@@ -41,14 +42,47 @@ func rateCeiling(linkRate string) float64 {
 	return c
 }
 
-// counterGap: a byte-counter reading taken this long after the previous one is not counted (see stats.go).
+// counterGap: a 32-bit byte-counter reading taken this long after the previous one is not counted (countedBytes).
 const counterGap = 6.0 // seconds
 
 // plausibleDelta: can this many bytes (in / out) have crossed the adapter in dt seconds?
-func plausibleDelta(dr, dtx uint32, dt float64, linkRate string) bool {
+func plausibleDelta(dr, dtx uint64, dt float64, linkRate string) bool {
 	if dt <= 0 {
 		return true
 	}
 	c := rateCeiling(linkRate)
 	return float64(dr)/dt <= c && float64(dtx)/dt <= c
+}
+
+// countedBytes gives the bytes (in, out) that crossed an adapter between two counter readings dt seconds apart, and
+// a log line when the reading was unusual. wide says both readings come from the 64-bit counters.
+//
+// The 64-bit counters never wrap, so one that went down has restarted (adapter unplugged, or reset by sleep), and
+// any other difference is real traffic, however long ago the last reading was: PCs with modern standby download
+// gigabytes while they "sleep", and a stalled PC keeps its connections going. Those bytes used to be left out, so
+// the usage and the data limits read too low. (If a restarted counter has already passed its old value, the
+// difference is less than what really crossed, never more.)
+//
+// Only the 32-bit counters, read when Windows gives no 64-bit ones, cannot tell a restart from a wrap: there a
+// restart reads as billions of bytes, which over a long gap still looks like a believable speed, so a reading across
+// a gap is not counted.
+func countedBytes(last, now [2]uint64, wide bool, dt float64, linkRate string) (dr, dtx uint64, what string) {
+	if wide {
+		if now[0] < last[0] || now[1] < last[1] {
+			return 0, 0, "its byte counter started again from zero"
+		}
+		dr, dtx = now[0]-last[0], now[1]-last[1]
+	} else {
+		dr, dtx = uint64(uint32(now[0])-uint32(last[0])), uint64(uint32(now[1])-uint32(last[1]))
+	}
+	if !plausibleDelta(dr, dtx, dt, linkRate) {
+		return 0, 0, fmt.Sprintf("ignored an impossible counter reading (%d bytes in, %d out in %.1f s)", dr, dtx, dt)
+	}
+	if dt > counterGap && dr+dtx > 0 {
+		if !wide {
+			return 0, 0, fmt.Sprintf("not counting %d bytes in, %d out read across a %.0f s gap", dr, dtx, dt)
+		}
+		return dr, dtx, fmt.Sprintf("counted %d bytes in, %d out read across a %.0f s gap", dr, dtx, dt)
+	}
+	return dr, dtx, ""
 }

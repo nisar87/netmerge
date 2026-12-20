@@ -2,6 +2,9 @@ package main
 
 import (
 	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 )
@@ -72,5 +75,47 @@ func TestStartingAgainGivesUp(t *testing.T) {
 	)
 	if starts != restartTries {
 		t.Fatalf("tried %d times, want %d", starts, restartTries)
+	}
+}
+
+// slowReload stands in for an engine that calls during while it loads the settings, then answers.
+func slowReload(t *testing.T, during func()) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		during()
+		w.WriteHeader(204)
+	}))
+	oldAddr, oldTimeout := reloadAddr, apiClient.Timeout
+	reloadAddr, apiClient.Timeout = strings.TrimPrefix(srv.URL, "http://"), 50*time.Millisecond
+	t.Cleanup(func() { reloadAddr, apiClient.Timeout = oldAddr, oldTimeout; srv.Close() })
+}
+
+// On a busy PC the engine takes longer to load the settings than an ordinary question may take: it is not restarted.
+func TestSlowReloadIsNotARestart(t *testing.T) {
+	noConnections(t)
+	got := swapStartAgain(t)
+	slowReload(t, func() { time.Sleep(200 * time.Millisecond) })
+	e := &Engine{running: true}
+	if err := e.Apply(); err != nil {
+		t.Fatal(err)
+	}
+	if e.stopCount() != 0 || len(*got) != 0 || e.reloads != 1 {
+		t.Fatalf("stops %d, restarts %v, reloads %d; want only one reload", e.stopCount(), *got, e.reloads)
+	}
+}
+
+// Merging turned off while the engine is still loading the settings stays off.
+func TestStopDuringAReloadWins(t *testing.T) {
+	noConnections(t)
+	got := swapStartAgain(t)
+	e := &Engine{running: true}
+	slowReload(t, func() {
+		e.Stop()
+		panic(http.ErrAbortHandler) // the engine closes without an answer
+	})
+	if err := e.Apply(); err != nil {
+		t.Fatal(err)
+	}
+	if running, _, _, _ := e.Status(); running || e.stopCount() != 1 || len(*got) != 0 {
+		t.Fatalf("running %v, stops %d, restarts %v after merging was turned off", running, e.stopCount(), *got)
 	}
 }
