@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.23.23
+
+- **Data used while the PC sleeps is now counted.** Many laptops stay connected while they sleep and can download a lot, such as Windows updates. NetMerge left that data out of the usage it shows, and out of your data limits. It also left out data used while a very busy PC held NetMerge up for several seconds. Both are now counted. You may see higher numbers than before on such a PC. Usage already recorded does not change.
+- **Fewer interruptions on a very busy PC.** When a connection comes or goes, NetMerge passes the new settings to the part of it that carries your internet traffic. If the PC was too busy for that to finish within 4 seconds, NetMerge restarted that part, which cut your open connections and could leave merging off for a few minutes. It now waits up to 20 seconds before it does that.
+
 ## 3.23.22
 
 - **Merging no longer stays off after a connection drops for a moment.** On a very busy PC, NetMerge sometimes has to restart the part of it that carries your internet traffic. If your only connection happened to drop at that same moment (for example Wi-Fi reconnecting), merging was turned off and stayed off, even after the connection was back. NetMerge now waits for the connection and starts merging again by itself. If you turn merging off yourself, it stays off.
