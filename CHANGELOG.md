@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.23.26
+
+- **A line that is down no longer shows a share of new connections.** When only one line works, NetMerge already sends every connection to it, but the line that was down kept showing its old share (for example 75%). It now shows the working line with all of them. 3.23.25 meant to fix this but did not.
+
 ## 3.23.25
 
 - **See when each line was down, and for how long.** A new **Activity › Outages** page lists every time a line lost its internet or was unplugged in the last 30 days: when it started, when it came back, how long it lasted and what happened. It also shows each line's total downtime for the last 24 hours, 7 days and 30 days, and how much of the last week it was up. When every line was down at once, so you had no internet at all, that shows too. If NetMerge was closed while a line was down, the outage says "or later", because NetMerge cannot know when the line came back.
