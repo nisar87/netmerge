@@ -94,7 +94,16 @@ func main() {
 	// the Windows VPN test (3.23.0–3.23.5) was removed: take its helper, VPN entry and certificate off this PC,
 	// before merging starts (its VPN would clash with NetMerge's own adapter)
 	removeVPNTestLeftovers()
-	if running, _, _, _ := engine.Status(); !running && getSettings().MergeOnLaunch {
+	resume, afterUpdate := takeResumeState(time.Now())
+	if afterUpdate {
+		how := "after an update"
+		if resume.Auto {
+			how = "after an update it installed by itself"
+			note("info", "NetMerge updated itself to %s", appVersion)
+		}
+		logf("started %s from %s; merging was %s before it", how, resume.From, map[bool]string{true: "on", false: "off"}[resume.Merging])
+	}
+	if running, _, _, _ := engine.Status(); !running && mergeAtStart(getSettings().MergeOnLaunch, resume, afterUpdate) {
 		// at Windows start-up the adapters may not be ready yet, or no connection may be made for a while
 		go safely("auto start", func() {
 			startOnLaunch(
@@ -135,6 +144,7 @@ func main() {
 		updateWeb = v
 	}
 	go keepRunning("updates", updateLoop)
+	go keepRunning("auto-update", autoInstallLoop)
 	go keepRunning("providers", providerLoop)
 	go keepRunning("history", historyLoop)
 	go keepRunning("events", eventsLoop)

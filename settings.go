@@ -46,6 +46,7 @@ type Settings struct {
 	SetupDone      bool              `json:"setupDone"`             // the first-run guide was finished or skipped
 	NoCallProtect  bool              `json:"noCallProtect"`         // true = do not keep call apps (Teams, Zoom...) on one steady line
 	NoUpdateCheck  bool              `json:"noUpdateCheck"`         // true = do not look for new versions by itself
+	NoAutoInstall  bool              `json:"noAutoInstall"`         // true = a new version installs only when Update is clicked
 	Preset         string            `json:"preset"`                // active preset id ("" = your own settings)
 	PresetBackup   *PresetBackup     `json:"presetBackup,omitempty"`
 	CustomPresets  []Preset          `json:"customPresets,omitempty"`

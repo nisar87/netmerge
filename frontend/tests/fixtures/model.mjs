@@ -12,9 +12,9 @@ export function patch(target, changes) {
   return target;
 }
 const settingsFields = ['appRules', 'bypassIPs', 'stableDomains', 'vpnLink', 'autoStart', 'mergeOnLaunch',
-  'builtinDNS', 'debugLog', 'classicBalance', 'noUpdateCheck', 'noCallProtect', 'noDiagnostics', 'quotaReset', 'quotaAction'];
+  'builtinDNS', 'debugLog', 'classicBalance', 'noUpdateCheck', 'noAutoInstall', 'noCallProtect', 'noDiagnostics', 'quotaReset', 'quotaAction'];
 const restoreFields = ['appRules', 'bypassIPs', 'stableDomains', 'mergeOnLaunch', 'builtinDNS', 'dnsProvider',
-  'dnsSecure', 'dnsCustom', 'dnsDomains', 'noCallProtect', 'noUpdateCheck', 'classicBalance', 'quotaReset', 'quotaAction'];
+  'dnsSecure', 'dnsCustom', 'dnsDomains', 'noCallProtect', 'noUpdateCheck', 'noAutoInstall', 'classicBalance', 'quotaReset', 'quotaAction'];
 
 export function createModel(scenario = 'default') {
   let data = createFixture(scenario), sequence = 1001, presetSequence = 1, passwordSequence = 0;
