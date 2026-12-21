@@ -74,7 +74,7 @@ func startEngineProcess(exe string, args ...string) (*exec.Cmd, error) {
 	return c, c.Start()
 }
 
-func setShareFirewall(on bool, port, ssPort int) {}
+func setShareFirewall(on bool, port, ssPort int) error { return nil }
 
 func publicNetworks() []string { return nil }
 
