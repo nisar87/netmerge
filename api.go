@@ -179,6 +179,7 @@ func routes() http.Handler {
 
 	registerBlockRoutes(mux)
 	registerUsageRoutes(mux)
+	registerOutageRoutes(mux)
 	registerShareRoutes(mux)
 	registerUpdateRoutes(mux)
 	registerDiagnosticsRoutes(mux)

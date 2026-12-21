@@ -144,6 +144,11 @@ func dispatchTick() {
 	}
 	if len(ls) < 2 {
 		dispSeen = ""
+		if len(ls) == 1 {
+			pinSlots(ls[0])
+		} else {
+			setInfo("")
+		}
 		return
 	}
 	ls = applyBusyRole(ls)
@@ -378,6 +383,40 @@ func dispatchTick() {
 	}
 	setInfo(buildInfo(set, cur))
 	publishSlots(set, cur)
+}
+
+// pinSlots: only one line works (the others are down or unplugged), so every slot goes to it. Left as they were,
+// the slots of a line that just lost its internet would keep sending some new connections to it first, each waiting
+// for it to fail before trying the working line, and the line would still show a share of new connections.
+var pinSeen string
+
+func pinSlots(l activeLink) {
+	ok, seen := true, engine.LoadID()
+	force := seen != pinSeen // the engine was (re)loaded: its selectors start again from their first member
+	for i := 0; i < dispatchSlots; i++ {
+		if !force && dispSlot[i] == l.Proxy {
+			continue
+		}
+		_, code, err := apiReq("PUT", fmt.Sprintf("/proxies/SLOT%d", i+1), map[string]string{"name": l.Proxy})
+		if err != nil || (code != 204 && code != 200) {
+			ok = false
+			continue
+		}
+		dispSlot[i] = l.Proxy
+		dispSwitch++
+	}
+	if !ok {
+		pinSeen = ""
+		return
+	}
+	pinSeen = seen
+	pubMu.Lock()
+	pubSlots = map[string]int{l.Name: dispatchSlots}
+	pubSlow = map[string]bool{}
+	pubMu.Unlock()
+	infoMu.Lock()
+	infoStr = "only " + l.Name + " works: all slots on it"
+	infoMu.Unlock()
 }
 
 // allocSlots splits n slots between links in proportion to their weights (largest remainder); every link keeps at

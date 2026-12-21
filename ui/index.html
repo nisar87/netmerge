@@ -281,6 +281,12 @@
       <div class="row" style="gap:10px;flex-wrap:wrap"><div class="seg" id="hiSel"><button data-v="all" class="sel">Everything</button><button data-v="problems">Problems</button><button data-v="changes">Changes</button></div><div class="spacer"></div><button class="btn" id="hiRefresh">Refresh</button></div>
       <div class="card" style="margin-top:12px" id="hiBox"></div>
     </section>
+    <section class="page" id="pg-outages" hidden>
+      <section class="card page-hero"><span class="hero-icon" data-icon="unplug"></span><div class="hero-text"><h2>When each line was down</h2><p class="hint2">A line is down while it does not reach the internet, or after it was unplugged. Kept for 30 days.</p></div></section>
+      <div class="out-sum" id="outSum"></div>
+      <div class="row" style="gap:10px;flex-wrap:wrap;margin-top:12px"><label class="out-filter">Line <select class="sel" id="outLine" aria-label="Show outages of"><option value="">Every line</option></select></label><div class="spacer"></div><button class="btn" id="outRefresh">Refresh</button></div>
+      <div class="card table-scroll" style="margin-top:12px;padding:0" id="outBox"></div>
+    </section>
     <section class="page" id="pg-log" hidden>
       <div class="row"><div class="seg" id="logSel"><button data-v="app" class="sel">NetMerge</button><button data-v="engine">Engine</button><button data-v="rates">Speed</button></div><div class="spacer"></div><button class="btn" id="logRefresh">Refresh</button></div>
       <pre class="log" id="logBox"></pre>

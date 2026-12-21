@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.23.25
+
+- **See when each line was down, and for how long.** A new **Activity › Outages** page lists every time a line lost its internet or was unplugged in the last 30 days: when it started, when it came back, how long it lasted and what happened. It also shows each line's total downtime for the last 24 hours, 7 days and 30 days, and how much of the last week it was up. When every line was down at once, so you had no internet at all, that shows too. If NetMerge was closed while a line was down, the outage says "or later", because NetMerge cannot know when the line came back.
+- **A line that is down says for how long.** On **Overview**, a line without internet now shows "No internet for 1 h 16 min" instead of just "No internet".
+- **Reliability on the Connections page.** Each line shows how much of the last week it was up and its last outage. Click it to see all its outages.
+- **No old numbers on a line that is down.** A line without internet still showed its last response time from before it went down, a quality such as "Fair", and a small share of traffic (that traffic was the router and Windows, not the internet). It now shows "—" for all three.
+- **When only one line works, it gets every new connection straight away.** When the other lines are down, some new connections were still sent to a line that was down first, and waited for it to fail before they used the working one. The line that was down also kept showing a share of new connections. Now every new connection goes straight to the working line.
+
 ## 3.23.24
 
 - **Sharing your internet with other devices keeps working after an update.** If you share NetMerge with a phone or tablet over your network, NetMerge opens a door for it in Windows Firewall. When NetMerge started, it could try to do that twice at the same moment; Windows then refused both, and the other devices could not connect until you restarted NetMerge or changed a sharing setting. NetMerge now does it once at a time, and tries again if Windows refuses.

@@ -13,6 +13,7 @@ const PAGES = {
   rules:['Protection','Keep VPNs, servers and logins working'],
   block:['Blocking','Stop ads, trackers and unsafe sites for every app'],
   settings:['Settings','Startup, appearance and maintenance'],
+  outages:['Outages','When each line was down, and for how long'],
   log:['Logs','What NetMerge has been doing']
 };
 let S = null, local = null, saveTimer = null, busyPower = false, page = 'overview', logWhich = 'app', pollFails = 0, hover = -1, chartGeo = null;
@@ -214,7 +215,14 @@ function renderConnectionMode(){
   const present = sn.links.filter(l => l.present), merged = NM.contributingLinks(sn);
   const waiting = present.filter(l => l.enabled && !merged.includes(l)), off = sn.links.filter(l => !l.enabled), gone = sn.links.filter(l => l.enabled && !l.present);
   const tile = (icon, n, label, tone) => `<div class="cx-tile ${tone}"><span class="cx-ic">${NM.icon(icon)}</span><b class="num">${n}</b><span>${label}</span></div>`;
-  setHTML($('#connFound'), `<div class="cx-tiles">${tile('network', present.length, 'found', 'info')}${tile('circle-check', merged.length, 'in the merge', 'good')}${tile('clock', waiting.length, 'waiting or standing by', 'mute')}${tile('unplug', gone.length + off.length, 'off or unplugged', gone.length ? 'warn' : 'mute')}</div>`);
+  // reliability: how much of the last week each line was up, and its last outage; a click shows its outages
+  const relLines = sn.links.filter(l => l.enabled && (l.present || (l.outage && (l.outage.downSince || l.outage.lastEnd))));
+  const relRow = l => { const o = l.outage || {}, up = Number.isFinite(o.up7) ? o.up7 : 100;
+    const txt = o.downSince ? `<span class="out-now">Down now, for ${NM.fmtDown(Date.now()/1000 - o.downSince)}</span>` : o.lastEnd ? `Last outage: ${NM.fmtWhen(o.lastStart)}, ${NM.fmtDown(o.lastEnd - o.lastStart)}` : 'No outages recorded';
+    return `<button class="rel-row" data-rel="${esc(l.name)}" title="Show ${esc(l.label)}'s outages"><b>${esc(l.label)}</b><i class="rel-up${up < 99 ? ' low' : ''} num">${NM.fmtUp ? NM.fmtUp(up) : up.toFixed(1)+'%'} up</i><span>${txt}</span>${NM.icon('chevron-right')}</button>`; };
+  const rel = relLines.length && NM.fmtDown ? `<div class="rel-list" aria-label="Reliability, last 7 days"><div class="hint2" style="padding:0 12px 4px">Reliability, last 7 days</div>${relLines.map(relRow).join('')}</div>` : '';
+  setHTML($('#connFound'), `<div class="cx-tiles">${tile('network', present.length, 'found', 'info')}${tile('circle-check', merged.length, 'in the merge', 'good')}${tile('clock', waiting.length, 'waiting or standing by', 'mute')}${tile('unplug', gone.length + off.length, 'off or unplugged', gone.length ? 'warn' : 'mute')}</div>${rel}`);
+  $$('#connFound [data-rel]').forEach(b => b.onclick = () => NM.showOutages(b.dataset.rel));
 }
 
 /* values that should never blink in and out: keep the last good reading and smooth the traffic share */
@@ -224,7 +232,7 @@ function updateHeld(sn){
   const now = Date.now();
   sn.links.forEach(l => {
     const h = holdFor(l.name);
-    if (l.delay) h.delay = l.delay;
+    if (l.delay) h.delay = l.delay; else if (l.healthy === false || !l.present) h.delay = 0;
     // follow NetMerge: it forgets the address the moment a connection changes network, and so do we
     h.publicIP = l.publicIP || '';
     if (l.present && Number.isFinite(l.down)) h.peak = Math.max(h.peak, l.down, ...(l.history || []));
@@ -234,15 +242,20 @@ function updateHeld(sn){
   const tot = sn.links.reduce((a,l) => a + holdFor(l.name).ema, 0);
   if (tot > 12500) sn.links.forEach(l => holdFor(l.name).share = Math.round(holdFor(l.name).ema/tot*100));
 }
+// how long a line has been down, from NetMerge's outage record ("" when it is not down)
+function downFor(l){
+  const since = l.outage && l.outage.downSince;
+  return since && NM.fmtDown ? NM.fmtDown(Date.now()/1000 - since) : '';
+}
 function statusOf(l, run){
-  if (!l.present) return ['Disconnected', 'var(--warn)'];
+  if (!l.present) return [downFor(l) ? `Disconnected for ${downFor(l)}` : 'Disconnected', 'var(--warn)'];
   if (!l.enabled) return ['Off', 'var(--dim)'];
   if (!run) return ['Ready', 'var(--mute)'];
   if (l.quotaOut) return ['Allowance used up', 'var(--warn)'];
   if (l.standby) return ['Standing by', 'var(--info)'];
   if (l.slow) return ['Too slow to help: standing by', 'var(--info)'];
   if (l.portal) return ['Needs sign-in', 'var(--warn)'];
-  if (l.healthy === false) return ['No internet', 'var(--bad)'];
+  if (l.healthy === false) return [downFor(l) ? `No internet for ${downFor(l)}` : 'No internet', 'var(--bad)'];
   if (l.healthy == null) return ['Checking health', 'var(--mute)'];
   if (Date.now() - holdFor(l.name).activeAt < 5000) return ['Active', 'var(--good)'];
   return ['Online · idle', 'var(--info)'];
@@ -308,7 +321,10 @@ function renderLinks(sn, act, P){
     });
   }
   const totalW = local.links.filter(l => l.enabled && sn.links.find(s=>s.name===l.name)?.present).reduce((a,l)=>a+l.weight,0) || 1;
-  const liveDown = sn.links.reduce((a,l)=>a+(l.present && l.enabled && Number.isFinite(l.down) ? l.down : 0),0);
+  // a line without internet carries no internet traffic: what its adapter still counts is local (the router, the
+  // health checks), so it gets no share and no response time
+  const noNet = l => !l.present || l.healthy === false;
+  const liveDown = sn.links.reduce((a,l)=>a+(l.present && l.enabled && !noNet(l) && Number.isFinite(l.down) ? l.down : 0),0);
   // one shared scale for every graph, so a taller line really means a faster connection
   const sparkMax = Math.max(125000, ...sn.links.flatMap(l => l.present ? (l.history||[]) : []));
   sn.links.forEach((l,i) => {
@@ -335,11 +351,11 @@ function renderLinks(sn, act, P){
       f('gauge').setAttribute('stroke-dasharray', `${(p*100).toFixed(2)} 100`); f('gauge').style.stroke = speedColor(p);
       f('gneedle').style.transform = `rotate(${(-90 + 180*p).toFixed(1)}deg)`;
       f('gauge').closest('svg').setAttribute('data-tier', speedTier(p)); }
-    const tshare = on && liveDown > 0 ? Math.round((l.down||0)/liveDown*100) : null;
+    const tshare = on && !noNet(l) && liveDown > 0 ? Math.round((l.down||0)/liveDown*100) : null;
     f('tshare').textContent = tshare == null ? '—' : tshare + '%';
     f('tbar').style.width = (tshare || 0) + '%';
-    f('ping').textContent = l.present && h.delay ? h.delay + ' ms' : '—';
-    { const q = f('q'), lab = l.present && h.delay && l.quality && l.quality.label ? l.quality.label : ''; q.hidden = !lab; q.textContent = lab; q.className = 'q ' + lab.toLowerCase(); }
+    f('ping').textContent = !noNet(l) && h.delay ? h.delay + ' ms' : '—';
+    { const q = f('q'), lab = !noNet(l) && h.delay && l.quality && l.quality.label ? l.quality.label : ''; q.hidden = !lab; q.textContent = lab; q.className = 'q ' + lab.toLowerCase(); }
     { const hist = l.present ? (l.history||[]).slice(-90) : [];
       if (hist.length > 1) { const n = 90, x = k => (k + n - hist.length)/(n-1)*300, y = v => 54 - v/sparkMax*50;
         // a smooth curve through the readings (midpoint quadratics), the same number of points every second once

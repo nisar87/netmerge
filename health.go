@@ -18,6 +18,7 @@ type probeState struct {
 	fails  int
 	dead   bool
 	portal bool
+	since  time.Time // first failed check of the current run of failures
 }
 
 var (
@@ -165,6 +166,9 @@ func probeOne(name string, a Adapter) {
 	} else {
 		st.ok = false
 		st.fails++
+		if st.fails == 1 {
+			st.since = time.Now()
+		}
 		if portal {
 			count("check." + name + ".signin-page")
 		} else {
@@ -279,4 +283,14 @@ func portalResponse(url string, code, bodyLen int) bool {
 		return false
 	}
 	return code == 200 && bodyLen > 0 // a real 204 has no body
+}
+
+// deadSince: when a line that is down now first failed its checks (zero when it is not down).
+func deadSince(name string) time.Time {
+	probeMu.Lock()
+	defer probeMu.Unlock()
+	if st := probes[name]; st.dead {
+		return st.since
+	}
+	return time.Time{}
 }
