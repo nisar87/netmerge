@@ -472,3 +472,28 @@ func TestFlappingLineBalloonsHeldBack(t *testing.T) {
 		t.Fatal("the gap must start again from the last pop-up shown")
 	}
 }
+
+// The log says what answered in place of the connectivity check, without the address it pointed to.
+func TestPortalDetail(t *testing.T) {
+	for _, c := range []struct {
+		code, n int
+		loc     string
+		want    string
+	}{
+		{302, 0, "http://192.168.1.1/status.html", "answered 302 redirecting to a local address (a router or the network's own page)"},
+		{302, 0, "https://login.example.net/portal?id=1", "answered 302 redirecting to a named address"},
+		{301, 0, "http://8.8.4.4/x", "answered 301 redirecting to an internet address"},
+		{307, 0, "/other", "answered 307 redirecting to a page of the same address"},
+		{302, 0, "", "answered 302 with no redirect address"},
+		{200, 16, "", "answered 200 with a page"},
+		{200, 0, "", "answered 200 with a page (empty)"},
+	} {
+		got := portalDetail(c.code, c.n, c.loc)
+		if got != c.want {
+			t.Errorf("portalDetail(%d, %d, %q) = %q, want %q", c.code, c.n, c.loc, got, c.want)
+		}
+		if strings.Contains(got, "example") || strings.Contains(got, "192.168") || strings.Contains(got, "8.8") {
+			t.Errorf("the address leaked into %q", got)
+		}
+	}
+}

@@ -1,7 +1,10 @@
 package main
 
 import (
+	"fmt"
+	"net"
 	"net/http"
+	"net/url"
 	"sync"
 	"time"
 )
@@ -109,7 +112,7 @@ func probeOne(name string, a Adapter) {
 	}
 	c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	ok, delay, portal := false, 0, false
-	lastErr := ""
+	lastErr, portalWhy := "", ""
 	began := time.Now()
 	for _, u := range probeURLs {
 		if failing && time.Since(began) > 4*time.Second {
@@ -130,6 +133,7 @@ func probeOne(name string, a Adapter) {
 		resp.Body.Close()
 		if portalResponse(u, resp.StatusCode, bl) {
 			portal = true // answered, but by a sign-in page instead of the real server
+			portalWhy = portalDetail(resp.StatusCode, bl, resp.Header.Get("Location"))
 			break
 		}
 		if resp.StatusCode == 204 || resp.StatusCode == 200 {
@@ -179,7 +183,7 @@ func probeOne(name string, a Adapter) {
 		time.AfterFunc(2*time.Second, func() { safely("probe "+name, func() { reprobe(name) }) })
 	}
 	if st.portal && !wasPortal {
-		logf("connection %s answers with a sign-in page (hotel or café Wi-Fi)", name)
+		logf("connection %s answers with a sign-in page (hotel or café Wi-Fi): %s", name, portalWhy)
 		note("warn", "%s needs a sign-in page first (hotel or café Wi-Fi). Open a browser on that network and sign in.", labelFor(getSettings(), name))
 		lineBalloon(name, "Sign-in needed", labelFor(getSettings(), name)+" needs you to sign in on its web page before it has internet.")
 	}
@@ -232,6 +236,37 @@ func lineBalloon(name, title, text string) {
 	if balloonDue(name, time.Now()) {
 		trayBalloon(title, text)
 	}
+}
+
+// portalDetail says what answered in place of the connectivity check, for the log: the status and, for a redirect,
+// what kind of address it points to (never the address itself), so a router that answers for a minute while its
+// own connection comes back can be told from a real hotel sign-in page.
+func portalDetail(code, bodyLen int, location string) string {
+	d := fmt.Sprintf("answered %d", code)
+	if code >= 300 && code < 400 {
+		host := ""
+		if u, err := url.Parse(location); err == nil {
+			host = u.Hostname()
+		}
+		switch ip := net.ParseIP(host); {
+		case location == "":
+			d += " with no redirect address"
+		case host == "":
+			d += " redirecting to a page of the same address"
+		case ip == nil:
+			d += " redirecting to a named address"
+		case ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsLoopback():
+			d += " redirecting to a local address (a router or the network's own page)"
+		default:
+			d += " redirecting to an internet address"
+		}
+	} else if code == 200 {
+		d += " with a page"
+		if bodyLen == 0 {
+			d += " (empty)"
+		}
+	}
+	return d
 }
 
 // portalResponse: the connectivity-check address answers 204 when the internet is really there. A redirect or a
