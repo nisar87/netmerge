@@ -19,7 +19,7 @@ import (
 )
 
 // Updates. NetMerge looks at the newest release on GitHub, tells you when there is one, and installs it on
-// request: it downloads NetMerge.exe, checks it against the SHA-256 fingerprint published with the release,
+// request, or by itself at a quiet moment (autoupdate.go): it downloads NetMerge.exe, checks it against the SHA-256 fingerprint published with the release,
 // and then swaps it in and restarts (the old file is kept as NetMerge-previous.exe, which ROLLBACK.bat restores).
 
 // Set at build time:  -ldflags "-X main.appVersion=2.2.0 -X main.updateRepo=owner/netmerge"
@@ -221,7 +221,11 @@ func checkUpdate(manual bool) {
 	if notify {
 		logf("update available: %s (this is %s)", ver, appVersion)
 		note("info", "NetMerge %s is available", ver)
-		trayBalloon("NetMerge update", "Version "+ver+" is available. Open NetMerge to install it.")
+		if autoInstallOn(getSettings()) {
+			trayBalloon("NetMerge update", "Version "+ver+" is available. It installs by itself when the PC is quiet, or open NetMerge to install it now.")
+		} else {
+			trayBalloon("NetMerge update", "Version "+ver+" is available. Open NetMerge to install it.")
+		}
 	}
 }
 
@@ -276,7 +280,11 @@ func okDownloadHost(raw string) bool {
 }
 
 // installUpdate downloads the new NetMerge.exe, verifies it and hands over to the updater script.
-func installUpdate() error {
+func installUpdate() error { return installUpdateHow(false) }
+
+// installUpdateHow installs the update; auto is true when NetMerge does it by itself at a quiet moment, and then
+// starts again without opening its window.
+func installUpdateHow(auto bool) error {
 	updMu.Lock()
 	if upd.Status == "downloading" || upd.Status == "installing" {
 		// a second "Update now" (a double click, or a click before the window caught up) is not an error:
@@ -380,7 +388,9 @@ func installUpdate() error {
 	updMu.Unlock()
 	logf("update downloaded and verified (%d bytes); installing", got)
 	exe, _ := os.Executable()
-	if err := startUpdater(dst, exe, filepath.Join(rootDir, "NetMerge-previous.exe")); err != nil {
+	saveResumeState(auto)
+	if err := startUpdater(dst, exe, filepath.Join(rootDir, "NetMerge-previous.exe"), auto); err != nil {
+		_ = os.Remove(dataPath(resumeFile))
 		return fail(err)
 	}
 	go func() { time.Sleep(800 * time.Millisecond); requestQuit() }()

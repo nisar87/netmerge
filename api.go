@@ -149,6 +149,7 @@ func routes() http.Handler {
 			s.BuiltinDNS, s.DebugLog = in.BuiltinDNS, in.DebugLog
 			s.ClassicBalance = in.ClassicBalance
 			s.NoUpdateCheck = in.NoUpdateCheck
+			s.NoAutoInstall = in.NoAutoInstall
 			s.NoCallProtect = in.NoCallProtect
 			s.NoDiagnostics = in.NoDiagnostics
 			s.SetupDone = s.SetupDone || in.SetupDone

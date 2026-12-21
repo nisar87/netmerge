@@ -78,7 +78,7 @@ func setShareFirewall(on bool, port, ssPort int) error { return nil }
 
 func publicNetworks() []string { return nil }
 
-func startUpdater(newExe, curExe, prevExe string) error {
+func startUpdater(newExe, curExe, prevExe string, background bool) error {
 	return fmt.Errorf("updating is only available on Windows")
 }
 

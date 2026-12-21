@@ -95,7 +95,7 @@ list stay where they are.
 
 ## Updates
 
-NetMerge looks for a new release on GitHub a few times a day. When there is one, a banner appears with **Update now**. It downloads `NetMerge.exe`, checks it against the SHA-256 published with the release, swaps it in, keeps the old one as `NetMerge-previous.exe` and restarts. **Settings** has a switch to turn automatic checks off.
+NetMerge looks for a new release on GitHub a few times a day. When there is one, a banner appears with **Update now**. It downloads `NetMerge.exe`, checks it against the SHA-256 published with the release, swaps it in, keeps the old one as `NetMerge-previous.exe` and restarts. If nobody clicks it, NetMerge installs the update by itself at a quiet moment (little traffic for 10 minutes and no call going on), restarts without opening its window and leaves merging on or off as it was. **Settings** has switches to turn automatic checks and installing by itself off.
 
 ## Diagnostics
 

@@ -8,12 +8,13 @@ for (const [id, key, route, value] of [
   ['launchTog', 'mergeOnLaunch', 'settings/general', false],
   ['callTog', 'noCallProtect', 'settings/general', true],
   ['updTog', 'noUpdateCheck', 'settings/maintenance', true],
+  ['autoUpdTog', 'noAutoInstall', 'settings/maintenance', true],
   ['diagTog', 'noDiagnostics', 'settings/maintenance', true],
   ['debugTog', 'debugLog', 'settings/advanced', true],
 ]) {
   test(`${id} sends complete settings and maps ${key} correctly`, async ({ page, fixture }) => {
     await navigate(page, route);
-    await expect(page.locator(`#${id}`)).toHaveAttribute('aria-checked', String(['noCallProtect', 'noUpdateCheck', 'noDiagnostics'].includes(key) ? !BASE.state.settings[key] : BASE.state.settings[key]));
+    await expect(page.locator(`#${id}`)).toHaveAttribute('aria-checked', String(['noCallProtect', 'noUpdateCheck', 'noAutoInstall', 'noDiagnostics'].includes(key) ? !BASE.state.settings[key] : BASE.state.settings[key]));
     const before = (await fixture.read('state')).settings;
     await mutate(page, 'settings', { ...before, [key]: value }, () => page.locator(`#${id}`).click());
     expect((await fixture.read('state')).settings).toEqual({ ...before, [key]: value });

@@ -309,9 +309,9 @@ func publicNetworks() []string {
 
 // startUpdater runs a small script that waits for NetMerge to exit, swaps in the new program (keeping the old
 // one as the "previous" copy), and starts it again. If the swap fails it puts the old one back.
-func startUpdater(newExe, curExe, prevExe string) error {
+func startUpdater(newExe, curExe, prevExe string, background bool) error {
 	script := filepath.Join(filepath.Dir(newExe), "apply-update.ps1")
-	body := `param([int]$ProcId,[string]$New,[string]$Cur,[string]$Prev)
+	body := `param([int]$ProcId,[string]$New,[string]$Cur,[string]$Prev,[switch]$Background)
 $ErrorActionPreference = 'Stop'
 # what happens here is written to data\update.log; NetMerge copies it into its own log at the next start
 $log = Join-Path (Split-Path $Cur) 'data\update.log'
@@ -333,13 +333,18 @@ for ($i = 0; $i -lt 8 -and -not $done; $i++) {
 if ($done) { Note "new version in place" } else { Note "the program could not be replaced; the version before stays" }
 # only if the program file is gone altogether is the previous version put back
 if (-not (Test-Path $Cur) -and (Test-Path $Prev)) { Copy-Item -Force $Prev $Cur; Note "the program was missing; put the previous version back" }
-try { Start-Process $Cur } catch { Note "could not start NetMerge again: $($_.Exception.Message)" }
+# an update installed by itself starts NetMerge again without opening its window
+try { if ($Background) { Start-Process $Cur -ArgumentList '--background' } else { Start-Process $Cur } } catch { Note "could not start NetMerge again: $($_.Exception.Message)" }
 `
 	if err := os.WriteFile(script, []byte(body), 0o644); err != nil {
 		return err
 	}
-	c := exec.Command("powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", script,
-		"-ProcId", fmt.Sprint(os.Getpid()), "-New", newExe, "-Cur", curExe, "-Prev", prevExe)
+	args := []string{"-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", script,
+		"-ProcId", fmt.Sprint(os.Getpid()), "-New", newExe, "-Cur", curExe, "-Prev", prevExe}
+	if background {
+		args = append(args, "-Background")
+	}
+	c := exec.Command("powershell.exe", args...)
 	c.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: createNoWindow | 0x00000200}
 	return c.Start()
 }
