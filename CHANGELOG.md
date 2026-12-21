@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.23.24
+
+- **Sharing your internet with other devices keeps working after an update.** If you share NetMerge with a phone or tablet over your network, NetMerge opens a door for it in Windows Firewall. When NetMerge started, it could try to do that twice at the same moment; Windows then refused both, and the other devices could not connect until you restarted NetMerge or changed a sharing setting. NetMerge now does it once at a time, and tries again if Windows refuses.
+- **Better clues about "Sign-in needed".** When a connection seems to show a sign-in page, the diagnostics report (if you have it switched on) now notes what kind of answer came back, such as a page from your own router. This helps us tell a router that is briefly reconnecting from a real hotel or café sign-in page. It never records the web address.
+
 ## 3.23.23
 
 - **Data used while the PC sleeps is now counted.** Many laptops stay connected while they sleep and can download a lot, such as Windows updates. NetMerge left that data out of the usage it shows, and out of your data limits. It also left out data used while a very busy PC held NetMerge up for several seconds. Both are now counted. You may see higher numbers than before on such a PC. Usage already recorded does not change.
