@@ -13,6 +13,7 @@ const ROUTES = {
   'sharing/connect':{page:'share',group:'share',view:'connect'},
   'sharing/devices':{page:'share',group:'share',view:'devices'},
   'activity/events':{page:'history',group:'history'},
+  'activity/outages':{page:'outages',group:'history'},
   'activity/logs':{page:'log',group:'history'},
   'settings/general':{page:'settings',group:'settings',view:'general'},
   'settings/appearance':{page:'settings',group:'settings',view:'appearance'},
@@ -27,7 +28,7 @@ const TABS={
   usage:[['usage','Usage summary'],['usage/allowances','Allowances']],
   rules:[['protection/routing','Routing exceptions'],['protection/blocking','Blocking'],['protection/dns','DNS']],
   share:[['sharing/connect','Connect a device'],['sharing/devices','Connected devices']],
-  history:[['activity/events','Events'],['activity/logs','Logs']],
+  history:[['activity/events','Events'],['activity/outages','Outages'],['activity/logs','Logs']],
   settings:[['settings/general','General'],['settings/appearance','Appearance'],['settings/maintenance','Maintenance'],['settings/advanced','Advanced'],['settings/about','About']]
 };
 let currentRoute='overview', routeView='';
@@ -40,7 +41,7 @@ function go(destination,fromHash=false){
   if(!fromHash&&location.hash!=='#/'+route){location.hash='#/'+route;return;}
   const previous=currentRoute, config=ROUTES[route];
   currentRoute=route;page=config.page;routeView=config.view||'';
-  NM.activeResource=({block:'blocking',share:'sharing',dns:'DNS',history:'activity'})[page]||page;
+  NM.activeResource=({block:'blocking',share:'sharing',dns:'DNS',history:'activity',outages:'outages'})[page]||page;
   $$('.nav').forEach(n=>{const selected=n.dataset.p===config.group;n.classList.toggle('sel',selected);if(selected)n.setAttribute('aria-current','page');else n.removeAttribute('aria-current');});
   $$('.page').forEach(section=>section.hidden=section.id!=='pg-'+page);
   const titles={rules:'Protection',share:'Sharing',history:'Activity'};
@@ -61,6 +62,7 @@ function go(destination,fromHash=false){
   if(page==='share')loadShare();
   if(page==='presets')loadPresets().catch(()=>{});
   if(page==='history')loadHistoryEvents();
+  if(page==='outages')loadOutages();
   if(page==='dns')loadDNS(false);
   if(S&&local)render();
 }

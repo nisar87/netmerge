@@ -30,7 +30,16 @@ export function createFixture(scenario = 'default') {
     publicIP: i ? '203.0.113.20' : '198.51.100.10', slots: i ? 4 : 6,
     useDay: 2e9, useMonth: i ? 80e9 : 9e9, quotaOut: false, standby: false, slow: false,
     quality: { score: 94, label: 'Good', loss: 0, jitter: 3, avg: 16 }, portal: false,
+    outage: i ? { downSince: 0, lastStart: NOW - 3 * 86400, lastEnd: NOW - 3 * 86400 + 900, up7: 99.85 } : { downSince: 0, lastStart: NOW - 7260, lastEnd: NOW - 7200, up7: 99.9 },
   }));
+  // one closed Ethernet outage two hours ago (60 s); one older outage that ran until NetMerge closed
+  const outages = { now: NOW, outages: [
+    { line: 'Ethernet', label: 'Home fibre', start: NOW - 7260, end: NOW - 7200, kinds: ['internet'] },
+    { line: 'Wi-Fi', label: 'Backup Wi-Fi', start: NOW - 3 * 86400, end: NOW - 3 * 86400 + 900, kinds: ['unplugged'], endUnknown: true },
+  ], summary: [
+    { line: 'Ethernet', label: 'Home fibre', d1: 60, d7: 60, d30: 60, up7: 99.9, count: 1 },
+    { line: 'Wi-Fi', label: 'Backup Wi-Fi', d1: 0, d7: 900, d30: 900, up7: 99.85, count: 1 },
+  ] };
   const events = [{ time: NOW - 60, kind: 'good', text: 'Fixture connections ready' },
     { time: NOW - 300, kind: 'info', text: 'Synthetic session started' }];
   const state = {
@@ -73,7 +82,7 @@ export function createFixture(scenario = 'default') {
     dns: { dns: { provider: 'windows', secure: false, custom: [], domains: [], fallback: false }, providers,
       test: { running: false, progress: 0, total: 0, done: 0, lines: [], lineNames: {}, rows: [] } },
     // The production history records one sample per minute, already in Mbps.
-    events: { events }, history: { points: Array.from({ length: 1440 }, (_, i) => ({ t: NOW - (1439 - i) * 60, d: { Ethernet: 16 + 5 * Math.sin(i / 41), 'Wi-Fi': 8 + 3 * Math.sin(i / 31) }, u: { Ethernet: 2, 'Wi-Fi': 1 } })) },
+    events: { events }, outages, history: { points: Array.from({ length: 1440 }, (_, i) => ({ t: NOW - (1439 - i) * 60, d: { Ethernet: 16 + 5 * Math.sin(i / 41), 'Wi-Fi': 8 + 3 * Math.sin(i / 31) }, u: { Ethernet: 2, 'Wi-Fi': 1 } })) },
     update: { current: '0.0.0-fixture', latest: '0.0.0-fixture', notes: 'Synthetic release notes.', page: 'https://example.test/releases', available: false, checked: NOW - 60, error: '', status: 'idle', progress: 0, repo: 'example/netmerge-fixture', auto: true },
     logs: { app: '2026-11-09 12:00:00 Fixture ready\n', engine: 'Fixture engine: running\n', rates: 'Ethernet down=2097152 up=262144\n' },
   };
@@ -86,7 +95,7 @@ export function createFixture(scenario = 'default') {
     for (const key of ['links', 'apps', 'devices', 'activity', 'sameIsp', 'total']) state.snap[key] = null;
     for (const key of ['links', 'appRules', 'bypassIPs', 'stableDomains', 'seenApps', 'customPresets']) settings[key] = null;
     state.adapters = null; state.test.results = null; state.test.scaling = null; state.test.suggest = null;
-    fixture.events.events = null; fixture.history.points = null;
+    fixture.events.events = null; fixture.history.points = null; fixture.outages.outages = null; fixture.outages.summary = null;
     fixture.usage.links = null; fixture.usage.days = null;
     fixture.block.recent = null; fixture.block.top = null;
     fixture.share.addresses = null; fixture.share.devices = null; fixture.share.publicNets = null;

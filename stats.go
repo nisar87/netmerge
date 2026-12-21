@@ -15,34 +15,35 @@ import (
 const histLen = 90
 
 type LinkStat struct {
-	Name     string    `json:"name"`
-	Label    string    `json:"label"`
-	Present  bool      `json:"present"`
-	Enabled  bool      `json:"enabled"`
-	Weight   int       `json:"weight"`
-	Kind     string    `json:"kind"`
-	Desc     string    `json:"desc"`
-	IP       string    `json:"ip"`
-	LinkRate string    `json:"linkRate"`
-	Down     float64   `json:"down"` // bytes/s
-	Up       float64   `json:"up"`
-	Healthy  *bool     `json:"healthy"`
-	Delay    int       `json:"delay"`
-	Conns    int       `json:"conns"`
-	History  []float64 `json:"history"`
-	TotalRx  uint64    `json:"totalRx"`
-	TotalTx  uint64    `json:"totalTx"`
-	PublicIP string    `json:"publicIP"`
-	SSID     string    `json:"ssid,omitempty"` // Wi-Fi network name
-	Slots    int       `json:"slots"`          // of dispatchSlots: share of new connections the smart dispatcher gives it
-	UseDay   uint64    `json:"useDay"`         // bytes today
-	UseMonth uint64    `json:"useMonth"`       // bytes in the current allowance period
-	QuotaOut bool      `json:"quotaOut"`       // allowance used up and the connection is left out
-	Role     string    `json:"role"`
-	Standby  bool      `json:"standby"` // role says it is not needed right now
-	Slow     bool      `json:"slow"`    // far slower than the best line: kept as standby, no new connections
-	Quality  Quality   `json:"quality"`
-	Portal   bool      `json:"portal"` // the network wants a sign-in page first (hotel / café Wi-Fi)
+	Name     string      `json:"name"`
+	Label    string      `json:"label"`
+	Present  bool        `json:"present"`
+	Enabled  bool        `json:"enabled"`
+	Weight   int         `json:"weight"`
+	Kind     string      `json:"kind"`
+	Desc     string      `json:"desc"`
+	IP       string      `json:"ip"`
+	LinkRate string      `json:"linkRate"`
+	Down     float64     `json:"down"` // bytes/s
+	Up       float64     `json:"up"`
+	Healthy  *bool       `json:"healthy"`
+	Delay    int         `json:"delay"`
+	Conns    int         `json:"conns"`
+	History  []float64   `json:"history"`
+	TotalRx  uint64      `json:"totalRx"`
+	TotalTx  uint64      `json:"totalTx"`
+	PublicIP string      `json:"publicIP"`
+	SSID     string      `json:"ssid,omitempty"` // Wi-Fi network name
+	Slots    int         `json:"slots"`          // of dispatchSlots: share of new connections the smart dispatcher gives it
+	UseDay   uint64      `json:"useDay"`         // bytes today
+	UseMonth uint64      `json:"useMonth"`       // bytes in the current allowance period
+	QuotaOut bool        `json:"quotaOut"`       // allowance used up and the connection is left out
+	Role     string      `json:"role"`
+	Standby  bool        `json:"standby"` // role says it is not needed right now
+	Slow     bool        `json:"slow"`    // far slower than the best line: kept as standby, no new connections
+	Quality  Quality     `json:"quality"`
+	Portal   bool        `json:"portal"` // the network wants a sign-in page first (hotel / café Wi-Fi)
+	Outage   OutageBrief `json:"outage"` // down since (now), last outage, % up in the last 7 days
 }
 
 // DeviceStat is another device (a phone) whose traffic arrives through proxy sharing.
@@ -415,6 +416,7 @@ func sample(slow bool) {
 
 	var links []LinkStat
 	var totDown, totUp float64
+	var outNow []lineNow
 	for _, l := range s.Links {
 		tr := tracks[l.Name]
 		if tr == nil {
@@ -479,6 +481,10 @@ func sample(slow bool) {
 		ls.QuotaOut = isQuotaOut(l.Name)
 		ls.Quality = qualityFor(l.Name)
 		ls.Portal = isPortal(l.Name)
+		if l.Enabled {
+			outNow = append(outNow, lineNow{name: l.Name, label: l.Label, present: present, dead: isDead(l.Name), deadSince: deadSince(l.Name)})
+		}
+		ls.Outage = outageBrief(l.Name, now)
 		sampleClock.step("quality and sign-in page per connection", time.Now())
 		ls.Role, ls.Standby = l.Role, running && l.Enabled && present && isStandby(l)
 		if n, on := dispatchSlotsOf(l.Name); on && n == 0 && dispatchSlowOf(l.Name) && running && l.Enabled && present && !ls.Standby {
@@ -492,6 +498,11 @@ func sample(slow bool) {
 			// a link that is busy downloading obviously works, even if a health probe was slow.
 			v := !(h.fails >= 3 && tr.rx < 12500 && tr.tx < 12500)
 			ls.Healthy, ls.Delay = &v, h.delay
+			if !v {
+				// the delay is the last check that got through, from before the line went down: showing it would
+				// suggest the line still answers
+				ls.Delay = 0
+			}
 		}
 		if present {
 			totDown += tr.rx
@@ -499,6 +510,7 @@ func sample(slow bool) {
 		}
 		links = append(links, ls)
 	}
+	outageTick(now, outNow)
 	sampleClock.step("speeds and usage per connection", time.Now())
 	usageSetCounters(ctrs)
 	sampleClock.step("noting the byte counters for the usage", time.Now())

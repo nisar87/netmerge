@@ -11,7 +11,7 @@ const routes = [
   ['protection/routing', 'rules', /protection|routing/i],
   ['protection/blocking', 'rules', /protection|blocking/i], ['protection/dns', 'rules', /protection|dns/i],
   ['sharing/connect', 'share', /sharing|connect/i], ['sharing/devices', 'share', /sharing|devices/i],
-  ['activity/events', 'history', /activity|events/i], ['activity/logs', 'history', /activity|logs/i],
+  ['activity/events', 'history', /activity|events/i], ['activity/outages', 'history', /activity|outages/i], ['activity/logs', 'history', /activity|logs/i],
   ['settings/general', 'settings', /settings|general/i], ['settings/appearance', 'settings', /settings|appearance/i],
   ['settings/maintenance', 'settings', /settings|updates|backup/i], ['settings/advanced', 'settings', /settings|advanced/i], ['settings/about', 'settings', /settings|about/i],
 ];

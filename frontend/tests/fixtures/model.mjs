@@ -151,7 +151,7 @@ export function createModel(scenario = 'default') {
       sync(); if (method === 'GET') progress(path);
       if (method === 'GET') {
         const resources = { '/api/state': data.state, '/api/block': data.block, '/api/usage': data.usage,
-          '/api/share': data.share, '/api/presets': data.presets, '/api/dns': data.dns, '/api/events': data.events,
+          '/api/share': data.share, '/api/presets': data.presets, '/api/dns': data.dns, '/api/events': data.events, '/api/outages': data.outages,
           '/api/history': data.history, '/api/update': data.update, '/api/ping': { pid: 4173 } };
         if (path in resources) return resources[path];
         if (path === '/api/log') return { text: data.logs[query.get('f')] ?? data.logs.app };
