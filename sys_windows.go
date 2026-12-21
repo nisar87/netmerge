@@ -259,12 +259,13 @@ func createShortcut() {
 }
 
 // setShareFirewall opens (or closes) the proxy-sharing ports to the local network only.
-func setShareFirewall(on bool, port, ssPort int) {
+func setShareFirewall(on bool, port, ssPort int) error {
 	const name = "name=NetMerge proxy sharing"
 	_ = hiddenCmd("netsh", "advfirewall", "firewall", "delete", "rule", name).Run()
 	if !on {
-		return
+		return nil
 	}
+	var failed error
 	for _, proto := range []string{"TCP", "UDP"} {
 		ports := fmt.Sprintf("%d,%d", port, ssPort)
 		if proto == "UDP" {
@@ -274,8 +275,10 @@ func setShareFirewall(on bool, port, ssPort int) {
 			"protocol="+proto, "localport="+ports, "remoteip=localsubnet", "profile=any").CombinedOutput()
 		if err != nil {
 			logf("firewall rule for proxy sharing failed: %v %s", err, strings.TrimSpace(string(out)))
+			failed = err
 		}
 	}
+	return failed
 }
 
 var (

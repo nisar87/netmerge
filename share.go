@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"sort"
 	"strings"
+	"sync"
 )
 
 // Proxy sharing: other devices on your network (a phone, a tablet) can send their traffic through NetMerge by
@@ -139,16 +140,35 @@ func registerShareRoutes(mux *http.ServeMux) {
 	}))
 }
 
-var shareFwKey string
+var (
+	shareFwMu    sync.Mutex
+	shareFwKey   string
+	shareFwFails int
+	// setShareFirewallFn is swapped by tests
+	setShareFirewallFn = setShareFirewall
+)
 
-// syncShareFirewall makes the firewall rule match the proxy-sharing setting (only when it changed).
+// shareFwTries is how often a rule that Windows refused is tried again (at the next reloads) before giving up.
+const shareFwTries = 3
+
+// syncShareFirewall makes the firewall rule match the proxy-sharing setting (only when it changed). Starting merging
+// and a reload can call it at the same moment; one at a time, or two netsh runs delete each other's rule and Windows
+// Firewall refuses both (a report showed that right after an update). A rule that failed is tried again later.
 func syncShareFirewall() {
+	shareFwMu.Lock()
+	defer shareFwMu.Unlock()
 	c := shareCfg(getSettings())
 	on := c.Enabled && c.Pass != ""
 	key := fmt.Sprintf("%v:%d:%d", on, c.Port, c.SSPort)
 	if key == shareFwKey {
 		return
 	}
-	shareFwKey = key
-	setShareFirewall(on, c.Port, c.SSPort)
+	if err := setShareFirewallFn(on, c.Port, c.SSPort); err != nil {
+		shareFwFails++
+		if shareFwFails < shareFwTries {
+			return // shareFwKey unchanged: the next sync tries again
+		}
+		logf("firewall rule for proxy sharing: giving up after %d tries", shareFwFails)
+	}
+	shareFwKey, shareFwFails = key, 0
 }
