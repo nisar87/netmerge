@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.23.27
+
+- **Updates now install by themselves.** Until now a new version only installed when you clicked **Update now**, so if NetMerge starts with Windows and you rarely open its window, you could miss many fixes. When an update is out, NetMerge now installs it at a quiet moment: when little is being downloaded and no call is going on. It restarts in a few seconds without opening its window, and merging stays on or off as it was. Updates are still checked against their published fingerprint before they install. If you would rather choose when to update, turn off **Install updates by itself** in Settings, under Updates and backup.
+- **Merging stays as you left it after any update.** Before, merging after an update depended on "Merge on launch", so it could come on after you had switched it off, or stay off after you had switched it on.
+
 ## 3.23.26
 
 - **A line that is down no longer shows a share of new connections.** When only one line works, NetMerge already sends every connection to it, but the line that was down kept showing its old share (for example 75%). It now shows the working line with all of them. 3.23.25 meant to fix this but did not.
