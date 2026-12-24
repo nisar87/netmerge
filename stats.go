@@ -333,6 +333,7 @@ func sample(slow bool) {
 		dst  string
 	}
 	var dbgRows []dbgConn
+	perDst := map[string]map[string]*dstShare{} // server -> line -> its connections there (for dragLines)
 	devs := map[string]*DeviceStat{}
 	apps := map[string]*AppStat{}
 	linkConns := map[string]int{}
@@ -386,6 +387,24 @@ func sample(slow bool) {
 		if ln != "" {
 			a.Links[ln]++
 			linkConns[ln]++
+			if ln != "bypass" && had {
+				dst := c.Metadata.Host
+				if dst == "" {
+					dst = c.Metadata.DestIP
+				}
+				m := perDst[dst]
+				if m == nil {
+					m = map[string]*dstShare{}
+					perDst[dst] = m
+				}
+				x := m[ln]
+				if x == nil {
+					x = &dstShare{}
+					m[ln] = x
+				}
+				x.n++
+				x.down += d
+			}
 		}
 		if d > 12500 {
 			dst := c.Metadata.Host
@@ -396,6 +415,7 @@ func sample(slow bool) {
 		}
 	}
 	if gotConns {
+		noteDragging(perDst)
 		conns = newConns
 		lastApps, lastDevs, lastLinkConns, lastConnN = apps, devs, linkConns, len(mc.Connections)
 	} else if running {
@@ -697,4 +717,51 @@ func appendRates(line string) {
 	}
 	_, _ = f.WriteString(line + "\n")
 	f.Close()
+}
+
+type dstShare struct {
+	n    int
+	down float64
+}
+
+var (
+	dragMu sync.Mutex
+	drag   = map[string]bool{}
+)
+
+// noteDragging finds lines that hold back a download split over several lines: for one server that sends at least
+// 8 Mbit/s in all, this line's connections each carry under an eighth of what the best line's connections carry.
+// That compares like with like (same server, same app, same moment), so a line that only carries a few web pages
+// while another line runs a big download is never called slow.
+func noteDragging(perDst map[string]map[string]*dstShare) {
+	now := map[string]bool{}
+	for _, lines := range perDst {
+		if len(lines) < 2 {
+			continue
+		}
+		total, best := 0.0, 0.0
+		for _, x := range lines {
+			total += x.down
+			if per := x.down / float64(x.n); per > best {
+				best = per
+			}
+		}
+		if total < 1e6 || best < 250e3 {
+			continue
+		}
+		for ln, x := range lines {
+			if x.down/float64(x.n) < best/8 {
+				now[ln] = true
+			}
+		}
+	}
+	dragMu.Lock()
+	drag = now
+	dragMu.Unlock()
+}
+
+func isDragging(name string) bool {
+	dragMu.Lock()
+	defer dragMu.Unlock()
+	return drag[name]
 }
