@@ -62,3 +62,17 @@ func (c *stepClock) slowest(min time.Duration) string {
 	}
 	return "[" + strings.Join(parts, ", ") + "]"
 }
+
+// top names the slowest step of the interval ("" when nothing was noted).
+func (c *stepClock) top() string {
+	name, max := "", time.Duration(0)
+	for n, d := range c.spent {
+		if d > max || d == max && n < name {
+			name, max = n, d
+		}
+	}
+	if name == "" {
+		return "no step took long"
+	}
+	return name
+}
