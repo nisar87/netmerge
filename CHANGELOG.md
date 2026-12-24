@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.23.29
+
+- **A line that has become slow no longer holds back big downloads.** NetMerge remembers how fast each line can go, and forgot that only very slowly. When a line became much slower than usual (for example a weak Wi-Fi evening), NetMerge kept giving it the share of a big download it earned on a good day, and those pieces of the download crawled. On one PC, Wi-Fi kept 3 of a download's 8 connections at 0.2 Mbit/s each while LAN's carried 4 to 6 Mbit/s each. Now, when a line's connections to a server carry far less than another line's connections to the same server, NetMerge lowers that line's speed within about a minute and moves the download's new connections to the faster line. The slow line keeps a small share, so it is used again as soon as it is fast again.
+
 ## 3.23.28
 
 - **Proxy sharing works again soon after an update.** Right after NetMerge updated itself, Windows Firewall could refuse to open the proxy-sharing port for a moment, and NetMerge only tried again the next time your connections changed, which could be hours later. Until then your phone or tablet could not use the proxy. NetMerge now tries again by itself within a minute.

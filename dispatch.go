@@ -38,6 +38,7 @@ type dispLink struct {
 	share          float64 // smoothed share of new connections
 	baseDelay      int     // the line's usual response time when it is not struggling (slowly forgotten)
 	congested      bool    // carrying far below its learned speed while its response time has blown up
+	dragging       bool    // its connections to a busy server carry far less than another line's (stats.go)
 }
 
 // congestedNow tells whether a line is struggling right now: it carries traffic, but far less than it has
@@ -113,6 +114,9 @@ func learn(ring *[3]float64, n int, cap *float64, seen *bool, busyAll bool) {
 	// instead of leaving it at the optimistic starting value
 	if !*seen && busyAll && n >= 3 && avg >= 50e3 && avg < 1e6 {
 		*seen, *cap = true, avg*1.5
+	}
+	if *seen && avg > *cap {
+		*cap = avg
 	}
 	if avg >= 1e6 {
 		if !*seen {
@@ -197,6 +201,13 @@ func dispatchTick() {
 			learn(&d.ringRx, d.n, &d.capRx, &d.seenRx, busyAll)
 			learn(&d.ringTx, d.n, &d.capTx, &d.seenTx, busyAll)
 		}
+		// A remembered speed is only forgotten slowly, and only while the line carries a lot. A line that has become
+		// much slower (a weak Wi-Fi evening) kept its old speed and its share of a big download, whose pieces on it
+		// then crawled. While it drags a download down, its remembered speed falls quickly (about 3% a second).
+		d.dragging = isDragging(l.Name)
+		if d.dragging && d.seenRx {
+			d.capRx *= 0.97
+		}
 		if d.capRx == 0 {
 			d.capRx, d.capTx = neutralCap, neutralCap
 		}
@@ -239,6 +250,12 @@ func dispatchTick() {
 		}
 		if !d.seenTx && bestTx > 0 && d.capTx > bestTx/4 {
 			d.capTx = bestTx / 4
+		}
+	}
+	// a dragging line is not written off altogether: it keeps enough to hold one slot and show it is fast again
+	for _, d := range set {
+		if d.dragging && bestRx > 0 && d.capRx < bestRx/8 {
+			d.capRx = bestRx / 8
 		}
 	}
 	pen := delayPenalty(set)
