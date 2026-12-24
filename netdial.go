@@ -55,6 +55,19 @@ func realOnly(ips []net.IP) []net.IP {
 	return out
 }
 
+// publicOnly drops home and provider network addresses (and link-local ones) from an answer.
+func publicOnly(ips []net.IP) []net.IP {
+	_, cgnat, _ := net.ParseCIDR("100.64.0.0/10")
+	var out []net.IP
+	for _, ip := range ips {
+		if ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsUnspecified() || cgnat.Contains(ip) {
+			continue
+		}
+		out = append(out, ip)
+	}
+	return out
+}
+
 // resolveOn gives the IPv4 addresses of host as seen from the adapter a.
 func resolveOn(ctx context.Context, a Adapter, host string) ([]net.IP, error) {
 	key := a.Name + "|" + host
@@ -77,7 +90,11 @@ func resolveOn(ctx context.Context, a Adapter, host string) ([]net.IP, error) {
 	ips, err := lookupIPs(sctx, host)
 	cancel()
 	if err == nil && len(ips) > 0 {
-		if real := realOnly(ips); len(real) > 0 {
+		// Windows asks one line's DNS for every line. A router whose internet is down often answers every name
+		// with its own local address (its "no internet" page); used for another line, that address would reach
+		// that line's router instead (home routers share addresses) and make a working line look down. A local
+		// answer from Windows is not used: the line's own DNS is asked instead.
+		if real := publicOnly(realOnly(ips)); len(real) > 0 {
 			return store(real)
 		}
 	}

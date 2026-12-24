@@ -46,3 +46,38 @@ test('Connections shows each line\'s reliability and opens its outages', async (
   await expect(page.locator('#outLine')).toHaveValue('Ethernet');
   await expect(page.locator('#outBox tbody tr')).toHaveCount(1);
 });
+
+test('when no line reaches the internet, Overview says you are offline instead of "Merging on"', async ({ page, fixture }) => {
+  await navigate(page, 'overview');
+  const links = (await fixture.read('state')).snap.links;
+  await waitForRead(page, 'state', () => fixture.patch({ state: { snap: { links: links.map(l => ({ ...l, healthy: false })) } } }));
+  await expect(page.locator('#ovStatusTitle')).toHaveText("You're offline");
+  await expect(page.locator('#statusLine .ov-pill')).toHaveText('Offline');
+  await expect(page.locator('#sfTitle')).toHaveText('No internet');
+  await expect(page.locator('#sideDot')).toHaveClass(/bad/);
+});
+
+test('a line behind a sign-in page is named as such, not as "no internet"', async ({ page, fixture }) => {
+  await navigate(page, 'overview');
+  const links = (await fixture.read('state')).snap.links;
+  await waitForRead(page, 'state', () => fixture.patch({ state: { snap: { links: links.map((l, i) => i ? { ...l, healthy: false, portal: true } : l) } } }));
+  await expect(page.locator('#ovStatusTitle')).toHaveText('Backup Wi-Fi needs you to sign in');
+  await expect(page.locator('#statusLine .ov-pill')).toHaveText('Needs attention');
+});
+
+for (const width of [1024, 800, 390]) {
+  test(`the combined speed stays readable at ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await navigate(page, 'overview');
+    const hub = page.locator('#mergeFlow [data-f="hubValue"]');
+    await expect(hub).toBeVisible();
+    const box = await page.locator('#mergeFlow').boundingBox();
+    expect(box.width).toBeGreaterThan(width * 0.6);
+    // the four figures do not overlap each other
+    const kpis = await page.locator('.ov-kpi').evaluateAll(els => els.map(e => e.getBoundingClientRect()).map(r => [r.left, r.top, r.right, r.bottom]));
+    for (let i = 0; i < kpis.length; i++) for (let j = i + 1; j < kpis.length; j++) {
+      const [a, b] = [kpis[i], kpis[j]];
+      expect(a[2] <= b[0] + 1 || b[2] <= a[0] + 1 || a[3] <= b[1] + 1 || b[3] <= a[1] + 1).toBe(true);
+    }
+  });
+}
