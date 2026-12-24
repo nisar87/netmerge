@@ -103,7 +103,9 @@ html[data-motion="reduced"] .page:not([hidden]){animation:page-fade 160ms linear
   radial-gradient(60% 120% at 58% 52%,color-mix(in srgb,var(--accent) 12%,transparent),transparent 62%),
   radial-gradient(40% 90% at 16% 50%,color-mix(in srgb,var(--accent-2) 8%,transparent),transparent 70%),var(--glass)}
 /* the picture gets more of the width; the four figures take a slimmer column */
-.ov-hero-body{grid-template-columns:minmax(0,1fr) 316px}
+@media (min-width:1181px){.ov-hero-body{grid-template-columns:minmax(0,1fr) 316px}}
+/* narrower windows: overview.css stacks the picture above the figures; on a phone-width window two figures a row */
+@media (max-width:600px){.ov-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.ov-kpi:nth-child(2n){border-right:0}.ov-kpi:nth-child(-n+2){border-bottom:1px solid var(--line)}}
 .ov-flow{padding:22px 8px 22px 22px}
 .ov-flow svg{max-height:450px}
 .ov-status{border-bottom-color:color-mix(in srgb,var(--accent) 8%,var(--line))}

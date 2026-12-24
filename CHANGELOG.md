@@ -1,5 +1,15 @@
 # Changelog
 
+## 3.23.30
+
+- **A line with no internet is left out, even when its network still sees traffic.** NetMerge forgave a failed internet check when the line's network adapter was busy. But the adapter also counts traffic on your home network, a phone you share your internet with, and apps that keep retrying a dead line, so a line without internet could stay in the merge and keep getting new connections. Only internet traffic that really arrives on the line now counts.
+- **A dead line no longer makes your other line look dead.** Windows asks one line's router to look up website names. A router whose internet is down often answers every name with its own address, and NetMerge used that answer to check your other line too, so a working Wi-Fi could be marked "no internet" or "needs sign-in". Each line now checks the internet with answers that really lead to the internet.
+- **A line that flickers stays out until it is steady.** A line that came back for a moment rejoined at once and dropped again half a minute later, each time cutting what was running on it. It now has to answer 3 checks in a row (about 10 seconds) before it rejoins.
+- **The fix for slow lines in 3.23.29 no longer blames the wrong line.** It could call both lines slow at once (when each is fastest to its own provider's servers), and an idle connection could make a fast line look slow. Now only connections that are moving data count, the slowness has to last 5 of 8 seconds, and a line that is the fastest for some other download is never called slow.
+- **"You're offline" when nothing works.** When none of your lines reaches the internet, Overview now says so, the sidebar dot turns red, and the panel no longer says "Merging on" in green. The panel's label now says how things are: Working, Needs attention, Problem or Offline.
+- **A line that needs a sign-in page says so.** Overview named it as "no internet". It now says the line needs you to sign in (hotel, café or office Wi-Fi), and how.
+- **Overview fits half-screen and narrow windows.** At about 1000 pixels wide or less, the figures overlapped, and on a narrow window the combined speed disappeared. The panel now stacks properly.
+
 ## 3.23.29
 
 - **A line that has become slow no longer holds back big downloads.** NetMerge remembers how fast each line can go, and forgot that only very slowly. When a line became much slower than usual (for example a weak Wi-Fi evening), NetMerge kept giving it the share of a big download it earned on a good day, and those pieces of the download crawled. On one PC, Wi-Fi kept 3 of a download's 8 connections at 0.2 Mbit/s each while LAN's carried 4 to 6 Mbit/s each. Now, when a line's connections to a server carry far less than another line's connections to the same server, NetMerge lowers that line's speed within about a minute and moves the download's new connections to the faster line. The slow line keeps a small share, so it is used again as soon as it is fast again.

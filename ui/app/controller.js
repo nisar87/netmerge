@@ -137,11 +137,13 @@ function render(){
 
   // header + sidebar status
   $('#sidebarVersion').textContent=S.snap.app ? 'v'+S.snap.app : '';
-  $('#sideDot').classList.toggle('on',run);
+  // no line reaches the internet: the dot and the words say so, whatever the switch says
+  const offline = NM.isOffline(sn, run);
+  $('#sideDot').classList.toggle('on', run && !offline); $('#sideDot').classList.toggle('bad', offline);
   const p = $('#power'); p.disabled=busyPower || pollFails>=3; p.classList.toggle('is-on', run); p.setAttribute('aria-checked', run);
   if (!busyPower) $('#powerText').textContent = run ? 'Merging on' : 'Merging off';
-  $('#sfTitle').textContent = run ? `${act.length} connection${act.length===1?'':'s'} contributing` : 'Merging is off';
-  $('#sfText').textContent = run ? `${fmtM(sn.totalDown)} Mbps right now` : 'Turn it on to combine your internet.';
+  $('#sfTitle').textContent = !run ? 'Merging is off' : offline ? 'No internet' : `${act.length} connection${act.length===1?'':'s'} contributing`;
+  $('#sfText').textContent = !run ? 'Turn it on to combine your internet.' : offline ? 'None of your connections works right now.' : `${fmtM(sn.totalDown)} Mbps right now`;
 
   // alerts
   const al = [];
@@ -163,14 +165,19 @@ function render(){
   if (page === 'settings') renderSettings();
 }
 
+// every line that is switched on is present but none reaches the internet (or all wait for a sign-in page)
+NM.isOffline = (sn, run) => { const ls = run ? (sn.links||[]).filter(l => l.enabled && l.present) : []; return ls.length > 0 && ls.every(l => l.healthy === false || l.portal); };
 function statusLine(sn, run){
   if (!run) return ['', 'Merging is off', 'Turn it on to combine your connections.'];
   const ls = sn.links.filter(l => l.enabled && l.present);
-  const bad = ls.filter(l => l.healthy === false), out = ls.filter(l => l.quotaOut), gone = sn.links.filter(l => l.enabled && !l.present);
+  if (NM.isOffline(sn, run)) return ['bad', "You're offline", `${ls.length > 1 ? 'None of your connections reaches' : ls[0].label + ' does not reach'} the internet. Check your router or modem, or your provider may be down. NetMerge keeps checking and uses a connection again as soon as it works. Activity › Outages shows how long it has been.`];
+  const portal = ls.filter(l => l.portal);
+  const bad = ls.filter(l => l.healthy === false && !l.portal), out = ls.filter(l => l.quotaOut), gone = sn.links.filter(l => l.enabled && !l.present);
   const names = a => a.map(l => l.label).join(' and ');
   // most important first; the others are named underneath, so one problem never hides another
   const issues = [];
   if (bad.length) issues.push(['bad', `${names(bad)} ${bad.length>1?'have':'has'} no internet`, 'It is left out until it works again, so nothing slows down.']);
+  if (portal.length) issues.push(['warn', `${names(portal)} ${portal.length>1?'need':'needs'} you to sign in`, `${portal.length>1?'They reach':'It reaches'} a sign-in page (hotel, café or office Wi-Fi) instead of the internet. Sign in from a browser on that network, for example on your phone, and ${portal.length>1?'they join':'it joins'} by itself.`]);
   if ((sn.sameIsp||[]).length > 1) issues.push(['warn', `${sn.sameIsp.join(' and ')} look like the same provider`, 'They show the same public address, so they leave through the same provider or router and merging cannot add speed. Two different providers are needed.']);
   if (out.length) issues.push(['warn', `${names(out)} used up its allowance`, 'It is left out of the merge until the allowance renews.']);
   if (gone.length) issues.push(['warn', `${names(gone)} ${gone.length>1?'are':'is'} disconnected`, `Using ${ls.length} connection${ls.length===1?'':'s'} for now. Plug it back in and it joins automatically.`]);

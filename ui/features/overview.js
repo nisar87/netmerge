@@ -13,7 +13,7 @@ function renderActivity(sn){
 function renderStatus(sn, run){
   const st = statusLine(sn, run);
   const tone = st[0] || 'off';
-  setHTML($('#statusLine'), `<span class="ov-pill ${tone}"><span class="dot ${st[0]}"></span>${run ? 'Merging on' : 'Merging off'}</span><div><h2 id="ovStatusTitle">${esc(st[1])}</h2><p class="hint2">${esc(st[2])}</p></div>`);
+  setHTML($('#statusLine'), `<span class="ov-pill ${tone}"><span class="dot ${st[0]}"></span>${!run ? 'Merging off' : NM.isOffline(sn, run) ? 'Offline' : tone === 'good' ? 'Working' : tone === 'bad' ? 'Problem' : tone === 'warn' ? 'Needs attention' : 'Merging on'}</span><div><h2 id="ovStatusTitle">${esc(st[1])}</h2><p class="hint2">${esc(st[2])}</p></div>`);
 }
 
 function renderOverview(sn, run){

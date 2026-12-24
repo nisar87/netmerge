@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"math/bits"
 	"os"
 	"path/filepath"
 	"sort"
@@ -334,6 +335,7 @@ func sample(slow bool) {
 	}
 	var dbgRows []dbgConn
 	perDst := map[string]map[string]*dstShare{} // server -> line -> its connections there (for dragLines)
+	engRxNow := map[string]float64{}            // line -> internet bytes/s the engine received on it (for health.go)
 	devs := map[string]*DeviceStat{}
 	apps := map[string]*AppStat{}
 	linkConns := map[string]int{}
@@ -388,6 +390,10 @@ func sample(slow bool) {
 			a.Links[ln]++
 			linkConns[ln]++
 			if ln != "bypass" && had {
+				engRxNow[ln] += d
+			}
+			// only connections that are moving data are compared: an idle keep-alive would make a fast line look slow
+			if ln != "bypass" && had && d >= 4e3 {
 				dst := c.Metadata.Host
 				if dst == "" {
 					dst = c.Metadata.DestIP
@@ -416,6 +422,9 @@ func sample(slow bool) {
 	}
 	if gotConns {
 		noteDragging(perDst)
+		engMu.Lock()
+		engRx = engRxNow
+		engMu.Unlock()
 		conns = newConns
 		lastApps, lastDevs, lastLinkConns, lastConnN = apps, devs, linkConns, len(mc.Connections)
 	} else if running {
@@ -725,39 +734,81 @@ type dstShare struct {
 }
 
 var (
-	dragMu sync.Mutex
-	drag   = map[string]bool{}
+	dragMu   sync.Mutex
+	drag     = map[string]bool{}
+	dragHist = map[string]uint8{} // the last 8 seconds, one bit each: was the line slow then
+
+	engMu sync.Mutex
+	engRx = map[string]float64{}
 )
 
+// engineRx: internet bytes per second the engine received on a line in the last second. Unlike the adapter's own
+// counters it leaves out the home network, broadcast noise, shared phones and an app's unanswered retries.
+func engineRx(name string) float64 {
+	engMu.Lock()
+	defer engMu.Unlock()
+	return engRx[name]
+}
+
 // noteDragging finds lines that hold back a download split over several lines: for one server that sends at least
-// 8 Mbit/s in all, this line's connections each carry under an eighth of what the best line's connections carry.
-// That compares like with like (same server, same app, same moment), so a line that only carries a few web pages
-// while another line runs a big download is never called slow.
+// 8 Mbit/s in all, this line's moving connections each carry under an eighth of what the best line's carry. That
+// compares like with like (same server, same moment). A line is not called slow when it is the best line for some
+// other busy server (each line fast to its own provider's servers), every line is never called slow at once, and it
+// must be slow in 5 of the last 8 seconds.
 func noteDragging(perDst map[string]map[string]*dstShare) {
-	now := map[string]bool{}
+	slow, best := map[string]bool{}, map[string]bool{}
 	for _, lines := range perDst {
 		if len(lines) < 2 {
 			continue
 		}
-		total, best := 0.0, 0.0
-		for _, x := range lines {
+		total, top, topLine := 0.0, 0.0, ""
+		for ln, x := range lines {
 			total += x.down
-			if per := x.down / float64(x.n); per > best {
-				best = per
+			if per := x.down / float64(x.n); per > top {
+				top, topLine = per, ln
 			}
 		}
-		if total < 1e6 || best < 250e3 {
+		if total < 1e6 || top < 250e3 {
 			continue
 		}
+		best[topLine] = true
 		for ln, x := range lines {
-			if x.down/float64(x.n) < best/8 {
-				now[ln] = true
+			if x.down/float64(x.n) < top/8 {
+				slow[ln] = true
 			}
 		}
 	}
+	now := map[string]bool{}
+	for ln := range slow {
+		if !best[ln] {
+			now[ln] = true
+		}
+	}
 	dragMu.Lock()
-	drag = now
-	dragMu.Unlock()
+	defer dragMu.Unlock()
+	names := map[string]bool{}
+	for ln := range dragHist {
+		names[ln] = true
+	}
+	for ln := range now {
+		names[ln] = true
+	}
+	out := map[string]bool{}
+	for ln := range names {
+		h := dragHist[ln] << 1
+		if now[ln] {
+			h |= 1
+		}
+		if h == 0 {
+			delete(dragHist, ln)
+			continue
+		}
+		dragHist[ln] = h
+		if bits.OnesCount8(h) >= 5 {
+			out[ln] = true
+		}
+	}
+	drag = out
 }
 
 func isDragging(name string) bool {

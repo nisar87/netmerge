@@ -19,7 +19,12 @@ type probeState struct {
 	dead   bool
 	portal bool
 	since  time.Time // first failed check of the current run of failures
+	goods  int       // good checks in a row while still left out (a line must prove itself before it rejoins)
 }
+
+const (
+	rejoinGoods = 3 // good checks in a row a line that was down needs before it rejoins
+)
 
 var (
 	probeMu sync.Mutex
@@ -142,45 +147,31 @@ func probeOne(name string, a Adapter) {
 			break
 		}
 	}
-	statsMu.Lock()
-	rx := 0.0
-	if tr := tracks[name]; tr != nil {
-		rx = tr.rx
-		if tr.tx > rx {
-			rx = tr.tx
-		}
-	}
-	statsMu.Unlock()
+	// Only internet traffic the engine really received on the line shows it works: the adapter's own counters
+	// also count the home network, broadcast noise and the unanswered retries apps send to a dead line.
+	rx := engineRx(name)
 
 	probeMu.Lock()
 	st := probes[name]
 	was, wasPortal := st.dead, st.portal
 	st.portal = portal
+	st = nextProbe(st, ok, delay, rx, portal, time.Now())
 	if ok {
-		st = probeState{ok: true, delay: delay}
 		qualityAdd(name, true, delay)
-	} else if rx >= 12500 {
-		// a link that is carrying traffic (either direction) obviously works: a probe that fails while the line is
-		// full only waited in the queue, so it does not count against the link
-		st = probeState{ok: true, delay: st.delay, portal: false}
-	} else {
-		st.ok = false
-		st.fails++
-		if st.fails == 1 {
-			st.since = time.Now()
-		}
+	} else if !st.ok {
 		if portal {
 			count("check." + name + ".signin-page")
 		} else {
 			count("check." + name + "." + failClass(lastErr))
 		}
 		qualityAdd(name, false, 0)
-		if st.fails >= 4 {
-			st.dead = true
-		}
 	}
 	probes[name] = st
 	probeMu.Unlock()
+	if st.dead && st.goods > 0 {
+		// answering again: check again soon, so it rejoins in about 10 seconds rather than half a minute
+		time.AfterFunc(5*time.Second, func() { safely("probe "+name, func() { reprobe(name) }) })
+	}
 	if !st.ok && !st.dead {
 		// one failed check: look again in a moment instead of in 10 seconds, so a line that really went down is
 		// left out (and what was on it moved) within seconds rather than within a minute
@@ -208,6 +199,35 @@ func probeOne(name string, a Adapter) {
 	statsMu.Lock()
 	health[name] = linkHealth{ok: st.ok, delay: st.delay, fails: st.fails}
 	statsMu.Unlock()
+}
+
+// nextProbe is what one check does to a line's state: ok says whether the check got through, rx is the internet
+// traffic the engine received on the line in the last second (bytes/s).
+func nextProbe(st probeState, ok bool, delay int, rx float64, portal bool, now time.Time) probeState {
+	st.portal = portal
+	switch {
+	case ok && st.dead && st.goods+1 < rejoinGoods:
+		// back, but a line that flickers would rejoin and drop again every half minute (each time cutting what
+		// runs on it): it stays out until it has answered several checks in a row
+		st.goods++
+	case ok:
+		st = probeState{ok: true, delay: delay, portal: portal}
+	case rx >= 12500 && !portal && !st.dead:
+		// a link receiving internet traffic obviously works: a probe that fails while the line is full only
+		// waited in the queue, so it does not count against the link
+		st = probeState{ok: true, delay: st.delay}
+	default:
+		st.ok = false
+		st.goods = 0
+		st.fails++
+		if st.fails == 1 {
+			st.since = now
+		}
+		if st.fails >= 4 {
+			st.dead = true
+		}
+	}
+	return st
 }
 
 // lineBalloonGap: a line that keeps dropping out and coming back (a home router showing its own "no internet"
