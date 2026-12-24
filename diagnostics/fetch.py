@@ -3,7 +3,7 @@
 
 Run by .github/workflows/diagnostics.yml with an access token of netmerge-ci (Cloud Datastore Viewer on netmerge-windows).
 Prints only counts: the reports themselves leave the workflow encrypted (see the workflow)."""
-import datetime, json, os, sys, urllib.request
+import base64, datetime, gzip, json, os, sys, urllib.request
 
 token = os.environ["TOKEN"]
 days = float(os.environ.get("DAYS") or "2")
@@ -16,6 +16,24 @@ def value(v):
         if k in v:
             return v[k]
     return None
+
+
+def unpack(text):
+    """A log or crash sent packed (3.23.29 and later: "gz1:" + base64 of gzip) as plain text."""
+    if isinstance(text, str) and text.startswith("gz1:"):
+        return gzip.decompress(base64.b64decode(text[4:])).decode("utf-8", "replace")
+    return text
+
+
+def fill_settings(reports):
+    """3.23.29 and later send the settings only when they changed (or once a day): a report without them gets those
+    of the install's last earlier report, marked so."""
+    last = {}
+    for r in reports:
+        if r.get("settings"):
+            last[r.get("install")] = r["settings"]
+        elif r.get("install") in last:
+            r["settings"], r["settingsFrom"] = last[r["install"]], "an earlier report"
 
 
 out, after = [], None
@@ -33,11 +51,15 @@ while True:
     for d in docs:
         r = {k: value(v) for k, v in d.get("fields", {}).items()}
         r["id"] = d["name"].rsplit("/", 1)[1]
+        for k in ("log", "crash"):
+            if k in r:
+                r[k] = unpack(r[k])
         out.append(r)
     if len(docs) < 300:
         break
     after = value(docs[-1]["fields"]["at"])
 
+fill_settings(out)
 with open("reports.jsonl", "w") as f:
     for r in out:
         f.write(json.dumps(r) + "\n")
