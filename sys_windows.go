@@ -157,6 +157,7 @@ var (
 	pEnumWindows    = user32.NewProc("EnumWindows")
 	pGetClassName   = user32.NewProc("GetClassNameW")
 	pGetWindowText  = user32.NewProc("GetWindowTextW")
+	pWindowPid      = user32.NewProc("GetWindowThreadProcessId")
 	pIsWindowVis    = user32.NewProc("IsWindowVisible")
 	pIsIconic       = user32.NewProc("IsIconic")
 	pShowWindow     = user32.NewProc("ShowWindow")
@@ -178,7 +179,9 @@ func enumFocus(hwnd, _ uintptr) uintptr {
 	}
 	title := make([]uint16, 128)
 	pGetWindowText.Call(hwnd, uintptr(unsafe.Pointer(&title[0])), 128)
-	if !strings.HasPrefix(syscall.UTF16ToString(title), "NetMerge") {
+	var pid uint32
+	pWindowPid.Call(hwnd, uintptr(unsafe.Pointer(&pid)))
+	if !isNetMergeWindow(syscall.UTF16ToString(title), processPath(int(pid))) {
 		return 1
 	}
 	if m, _, _ := pIsIconic.Call(hwnd); m != 0 {

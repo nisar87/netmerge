@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.23.31
+
+- **Clicking NetMerge's icon near the clock opens its window again.** If NetMerge's window is already open, clicking the icon brings it to the front instead of opening a second one. To find it, NetMerge looked for any window whose title starts with "NetMerge" in a program built on Chrome. Many programs are built that way (the Claude app, Teams, Visual Studio Code), so a window from one of them that happened to be titled "NetMerge…" was brought up instead, and NetMerge's own window never opened. NetMerge now only brings up its own window, in Edge or Chrome.
+
 ## 3.23.30
 
 - **A line with no internet is left out, even when its network still sees traffic.** NetMerge forgave a failed internet check when the line's network adapter was busy. But the adapter also counts traffic on your home network, a phone you share your internet with, and apps that keep retrying a dead line, so a line without internet could stay in the merge and keep getting new connections. Only internet traffic that really arrives on the line now counts.
