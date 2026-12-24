@@ -1,5 +1,16 @@
 # Changelog
 
+## 3.23.32
+
+- **A copy to another PC no longer throws off how lines are shared.** NetMerge learns how fast each line is from what it carries. It counted everything on the network adapter, including copies to another PC or a NAS, casting to a TV, and phones on your home network. One minute of copying could make a line look like 880 Mbit/s, and that line then got nearly every new connection for an hour. NetMerge now learns only from internet traffic.
+- **Sites kept on one line stay on one line.** Sites with short names, such as hbl.com, ubl.com.pk or x.com, could have their different addresses (www., secure., api.) sent over different lines, even when you had asked to keep the site on one line. That can sign you out of a bank. All names of a site now stay together.
+- **A line coming back no longer moves all your sites.** When a line dropped out or came back, nearly every site kept on one line moved to another line at once, which could sign you out of several sites together. Now only the sites that belong on that line move.
+- **Websites open at once when your main line is down.** When the line Windows uses by default had no internet, every new website first waited for its router to answer (or got the router's own "no internet" page), although your other line worked. While that line is down, NetMerge now looks up website names, and sends the traffic that normally leaves by it, through a line that works. It goes back to normal as soon as the line is back.
+- **Calls and games move off a line that died.** A call or game kept sending on a line whose internet had gone, because sending on a dead line does not fail; it only stopped when the app gave up. NetMerge now moves it to a working line after 10 seconds without any reply.
+- **Router names work with NetMerge's own DNS.** With the built-in DNS on, names that only your router knows (such as router.lan or nas.local) were asked of public DNS servers, which do not know them. They now go to your router.
+- **Each line uses its own provider's answers.** With the built-in DNS on, the address found for a website through one line was used on every line. A provider often points to a server inside its own network (a video cache, for example), which can be slow or closed to the other provider's line. Each line now keeps its own answers.
+- **Fewer connections that hang after a quiet minute.** When an app opened a new connection from a port it had just used for one that finished, NetMerge could mix the two up and drop the new one after a minute without traffic (a chat or a mail client waiting for new mail). Each new connection now gets its own entry.
+
 ## 3.23.31
 
 - **Clicking NetMerge's icon near the clock opens its window again.** If NetMerge's window is already open, clicking the icon brings it to the front instead of opening a second one. To find it, NetMerge looked for any window whose title starts with "NetMerge" in a program built on Chrome. Many programs are built that way (the Claude app, Teams, Visual Studio Code), so a window from one of them that happened to be titled "NetMerge…" was brought up instead, and NetMerge's own window never opened. NetMerge now only brings up its own window, in Edge or Chrome.

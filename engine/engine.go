@@ -246,6 +246,45 @@ func (e *Engine) config() *Config {
 
 func (e *Engine) defaultInterface() string { return e.defIface.Load().(string) }
 
+// outInterface is the line for traffic that leaves by the PC's default line (DIRECT, the engine's own DNS
+// questions) to the address dst. While the default line has no internet a working line is used instead: Windows
+// keeps its route on the dead line, and DNS questions and direct connections there only time out. Home and
+// provider addresses (a router, a NAS, a VPN's address) stay on the default line.
+func (e *Engine) outInterface(dst netip.Addr) string {
+	def := e.defaultInterface()
+	c := e.config()
+	if c == nil || len(c.Tun.DeadInterfaces) == 0 || (dst.IsValid() && !publicAddr(dst)) {
+		return def
+	}
+	return workingInterface(def, c)
+}
+
+// workingInterface: def if it is not a dead line, else the first line that is not dead (def when none is)
+func workingInterface(def string, c *Config) string {
+	dead := map[string]bool{}
+	for _, n := range c.Tun.DeadInterfaces {
+		dead[n] = true
+	}
+	if !dead[def] {
+		return def
+	}
+	for _, p := range c.Proxies {
+		if p.InterfaceName != "" && !dead[p.InterfaceName] {
+			return p.InterfaceName
+		}
+	}
+	return def
+}
+
+// publicAddr: an address on the internet (not a home, provider-internal, link-local or loopback one)
+func publicAddr(a netip.Addr) bool {
+	a = a.Unmap()
+	if a.IsPrivate() || a.IsLoopback() || a.IsLinkLocalUnicast() || a.IsUnspecified() || a.IsMulticast() {
+		return false
+	}
+	return !netip.MustParsePrefix("100.64.0.0/10").Contains(a)
+}
+
 // ---- deciding ----
 
 // decide runs the rules for m and returns the matching rule and the lines to try.

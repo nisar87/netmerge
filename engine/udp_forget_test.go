@@ -4,6 +4,7 @@ import (
 	"net"
 	"net/netip"
 	"testing"
+	"time"
 )
 
 // Closing a UDP flow through the API (what NetMerge does after an app's rule changes) forgets it, so the next
@@ -84,5 +85,43 @@ func TestAFlowThatCannotSendIsForgotten(t *testing.T) {
 	}
 	if n := len(e.tracker.snapshot()["connections"].([]map[string]any)); n != 0 {
 		t.Fatalf("still listed: %d", n)
+	}
+}
+
+// A call whose line lost its internet keeps sending (that does not fail) but gets no replies: after 10 s without
+// any the flow is forgotten, so the call's next packet is routed again to a line that works.
+func TestAFlowWhoseRepliesStoppedIsForgotten(t *testing.T) {
+	e := &Engine{tracker: newTracker(), stopped: make(chan struct{})}
+	defer close(e.stopped)
+	u := newUDPTable(e)
+	conn, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	sink, _ := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	defer sink.Close()
+	remote := netip.MustParseAddrPort(sink.LocalAddr().String())
+	sess := &udpSession{key: "s", conn: conn, flows: map[netip.AddrPort]*udpFlow{}}
+	f := &udpFlow{key: "10.0.0.2:5000>call", sess: sess, remote: remote}
+	u.mu.Lock()
+	u.flows[f.key] = f
+	u.mu.Unlock()
+	sess.flows[remote] = f
+	keep := func() bool { u.mu.Lock(); defer u.mu.Unlock(); return u.flows[f.key] == f }
+
+	u.write(f, []byte("hello")) // no reply ever yet: a flow that never answered is not judged
+	if !keep() {
+		t.Fatal("a new flow was forgotten")
+	}
+	f.lastIn.Store(time.Now().Add(-3 * time.Second).UnixNano()) // replies 3 s ago: fine
+	u.write(f, []byte("x"))
+	if !keep() {
+		t.Fatal("forgotten after 3 s of quiet")
+	}
+	f.lastIn.Store(time.Now().Add(-11 * time.Second).UnixNano())
+	u.write(f, []byte("x"))
+	if keep() {
+		t.Fatal("a flow with no replies for 11 s while sending must be routed again")
 	}
 }

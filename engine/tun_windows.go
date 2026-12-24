@@ -192,6 +192,9 @@ type winState struct {
 	exIdx    int
 	mu       sync.Mutex
 	stop     chan struct{}
+	dnsOn    bool // public DNS servers were given to the virtual adapter (the default line is down)
+	dnsMu    sync.Mutex
+	dnsSeen  bool // dnsWhileDown has run once (the adapter is reused from the last run and may keep its servers)
 }
 
 // longPath turns a short (8.3) path such as C:\Users\RUNNER~1\... into the full one, which the firewall needs.
@@ -360,6 +363,7 @@ func (t *tunStack) watchOS() {
 		return
 	}
 	name, _, _ := defaultRoute(ws.idx)
+	t.dnsWhileDown(ws, name)
 	if name != t.e.defaultInterface() {
 		if name != "" {
 			t.e.log.Warnf("[TUN] default interface changed by monitor, => %s", name)
@@ -369,6 +373,45 @@ func (t *tunStack) watchOS() {
 			t.updateExcludes(c.Tun.RouteExcludeAddress)
 		}
 	}
+}
+
+// dnsWhileDown: with the built-in DNS off, Windows asks the DNS servers of its default line first. When that line
+// has no internet every new website waited for those questions to time out (or got the router's own "no internet"
+// page as its address), although another line worked. While the default line is down the virtual adapter gets
+// public DNS servers, which Windows then asks first; their questions go through NetMerge like any other traffic,
+// on a line that works. They are taken away again as soon as the default line is back.
+func (t *tunStack) dnsWhileDown(ws *winState, def string) {
+	c := t.e.config()
+	if t.hijack.Load() {
+		return // the built-in DNS gives the adapter its own server
+	}
+	ws.dnsMu.Lock()
+	defer ws.dnsMu.Unlock()
+	want := c != nil && def != "" && workingInterface(def, c) != def
+	idx := itoa(ws.idx)
+	if !ws.dnsSeen {
+		ws.dnsSeen = true
+		if !want {
+			// servers left on the reused adapter by the last run (a line that was down when NetMerge stopped, or the
+			// built-in DNS since switched off) are cleared, in the background so start-up does not wait for it
+			go netsh("interface", "ipv4", "set", "dnsservers", "name="+idx, "source=static", "address=none", "register=none", "validate=no")
+			return
+		}
+	} else if want == ws.dnsOn {
+		return
+	}
+	ws.dnsOn = want
+	if want {
+		t.e.log.Warnf("[TUN] %s has no internet: website names are looked up through a working line", def)
+		_ = netsh("interface", "ipv4", "set", "dnsservers", "name="+idx, "source=static", "address=1.1.1.1", "register=none", "validate=no")
+		_ = netsh("interface", "ipv4", "add", "dnsservers", "name="+idx, "address=8.8.8.8", "index=2", "validate=no")
+	} else {
+		t.e.log.Infof("[TUN] %s works again: website names are looked up as usual", def)
+		_ = netsh("interface", "ipv4", "set", "dnsservers", "name="+idx, "source=static", "address=none", "register=none", "validate=no")
+	}
+	fl := exec.Command("ipconfig", "/flushdns") // answers from the dead line's router are not kept
+	fl.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000}
+	_ = fl.Run()
 }
 
 func (t *tunStack) watchLoop(ws *winState) {

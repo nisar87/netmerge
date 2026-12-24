@@ -168,13 +168,15 @@ func dispatchTick() {
 	}
 
 	var set []*dispLink
-	statsMu.Lock()
+	// what each line carried to and from the internet (not the adapter's counters, which include the home network)
+	rates := map[string]engRate{}
 	allLoad := 0.0
 	for _, l := range ls {
-		if tr := tracks[l.Name]; tr != nil {
-			allLoad += tr.rx + tr.tx
-		}
+		r := engineRate(l.Name)
+		rates[l.Name] = r
+		allLoad += r.rx + r.tx
 	}
+	statsMu.Lock()
 	busyAll := allLoad > 1.5e6
 	callActive := false
 	if !s.NoCallProtect {
@@ -192,7 +194,7 @@ func dispatchTick() {
 		}
 		d.proxy = l.Proxy
 		loadCaps(d)
-		if tr := tracks[l.Name]; tr != nil {
+		if tr, ok := rates[l.Name]; ok {
 			d.emaRx = 0.5*d.emaRx + 0.5*tr.rx
 			d.emaTx = 0.5*d.emaTx + 0.5*tr.tx
 			d.ringRx[d.n%3] = tr.rx

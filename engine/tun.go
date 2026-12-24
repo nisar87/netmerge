@@ -413,9 +413,13 @@ func (t *natTable) lookup(app, dst netip.AddrPort, syn bool) *natEntry {
 	k := natKey{app, dst}
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if en, ok := t.keys[k]; ok {
+	if en, ok := t.keys[k]; ok && (!syn || en.open.Load() == 1) {
 		return en
 	}
+	// A SYN for a finished connection is a new connection that reuses the app's port (download managers and busy
+	// apps cycle through ports quickly): it gets a new entry and portal port. Reusing the finished one gave it a
+	// port the system may still hold for the old connection, and an entry the sweep drops after a minute of quiet,
+	// which hung a connection that then went quiet (a chat, a mail client waiting for new mail).
 	if !syn {
 		return nil
 	}

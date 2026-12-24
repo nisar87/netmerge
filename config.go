@@ -237,6 +237,17 @@ func buildConfig(s Settings) ([]byte, error) {
 	if s.TunMTU >= 1280 && s.TunMTU <= 9000 {
 		tun["mtu"] = s.TunMTU
 	}
+	// lines without internet: the engine sends what would leave by a dead default line (DIRECT, DNS) by a working
+	// one, and with the built-in DNS off lets Windows look names up through a working line
+	var dead []string
+	for _, l := range links {
+		if isDead(l.Name) {
+			dead = append(dead, l.Name)
+		}
+	}
+	if len(dead) > 0 {
+		tun["dead-interfaces"] = dead
+	}
 	cfg := map[string]any{
 		"mode": "rule", "log-level": logLevel(s), "ipv6": false, "allow-lan": false,
 		"find-process-mode":   "always",

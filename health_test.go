@@ -355,6 +355,12 @@ func TestDNSConfig(t *testing.T) {
 	if _, ok := d["default-nameserver"]; ok {
 		t.Fatal("legacy config must not gain keys")
 	}
+	// home network names are asked of the router, not of the public servers
+	for _, k := range []string{"+.lan", "+.local", "+.home.arpa"} {
+		if v, ok := d["nameserver-policy"].(map[string]any)[k]; !ok || v.([]string)[0] != "system" {
+			t.Fatalf("%s must use the Windows DNS: %v", k, d["nameserver-policy"])
+		}
+	}
 	s.DNSProvider, s.DNSSecure, s.DNSDomains = "quad9", true, []string{"corp.example.com"}
 	d = buildDNSConfig(s)
 	if ns := d["nameserver"].([]string); ns[0] != "https://9.9.9.9/dns-query" {

@@ -335,7 +335,7 @@ func sample(slow bool) {
 	}
 	var dbgRows []dbgConn
 	perDst := map[string]map[string]*dstShare{} // server -> line -> its connections there (for dragLines)
-	engRxNow := map[string]float64{}            // line -> internet bytes/s the engine received on it (for health.go)
+	engNow := map[string]engRate{}              // line -> internet traffic the engine carried on it (health, dispatch)
 	devs := map[string]*DeviceStat{}
 	apps := map[string]*AppStat{}
 	linkConns := map[string]int{}
@@ -390,7 +390,10 @@ func sample(slow bool) {
 			a.Links[ln]++
 			linkConns[ln]++
 			if ln != "bypass" && had {
-				engRxNow[ln] += d
+				r := engNow[ln]
+				r.rx += d
+				r.tx += u
+				engNow[ln] = r
 			}
 			// only connections that are moving data are compared: an idle keep-alive would make a fast line look slow
 			if ln != "bypass" && had && d >= 4e3 {
@@ -423,7 +426,7 @@ func sample(slow bool) {
 	if gotConns {
 		noteDragging(perDst)
 		engMu.Lock()
-		engRx = engRxNow
+		engRx = engNow
 		engMu.Unlock()
 		conns = newConns
 		lastApps, lastDevs, lastLinkConns, lastConnN = apps, devs, linkConns, len(mc.Connections)
@@ -739,15 +742,27 @@ var (
 	dragHist = map[string]uint8{} // the last 8 seconds, one bit each: was the line slow then
 
 	engMu sync.Mutex
-	engRx = map[string]float64{}
+	engRx = map[string]engRate{}
 )
+
+// engRate: bytes per second the engine received from (rx) and sent to (tx) the internet on a line in the last second
+type engRate struct{ rx, tx float64 }
+
+// engineRate is the internet traffic on a line. The adapter's own counters also count the home network (a copy to
+// another PC, a TV, a shared phone's leg to this PC) and unanswered retries; a 1-minute copy to a NAS was learned as
+// an 880 Mbit/s internet line and gave it nearly every new connection for an hour.
+func engineRate(name string) engRate {
+	engMu.Lock()
+	defer engMu.Unlock()
+	return engRx[name]
+}
 
 // engineRx: internet bytes per second the engine received on a line in the last second. Unlike the adapter's own
 // counters it leaves out the home network, broadcast noise, shared phones and an app's unanswered retries.
 func engineRx(name string) float64 {
 	engMu.Lock()
 	defer engMu.Unlock()
-	return engRx[name]
+	return engRx[name].rx
 }
 
 // noteDragging finds lines that hold back a download split over several lines: for one server that sends at least
