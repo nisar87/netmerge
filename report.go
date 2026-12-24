@@ -3,6 +3,10 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"compress/gzip"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -25,7 +29,9 @@ const (
 	reportProject = "netmerge-windows"
 	reportKey     = "AIzaSyARuUk_zgr4IHh-8wZeDejkmTQnVNoi9LM" // a Firebase web key is not a secret: it names the project; the rules decide what it may do
 	reportEvery   = 6 * time.Hour
-	reportLogMax  = 100000 // characters of log per report, the newest kept
+	reportLogMax  = 400000 // characters of log per report before packing, the newest kept
+	reportPackMax = 105000 // characters of the packed log the rules accept (110,000), with room to spare
+	settingsEvery = 24 * time.Hour
 )
 
 var reportURL = "https://firestore.googleapis.com/v1/projects/" + reportProject + "/databases/(default)/documents/reports?key=" + reportKey
@@ -35,6 +41,9 @@ type reportState struct {
 	LastSent int64  `json:"lastSent"` // unix time of the last report that was accepted
 	SentUpTo string `json:"sentUpTo"` // time stamp of the last log line sent ("2006-01-02 15:04:05")
 	Fails    int    `json:"fails"`    // reports refused or not delivered in a row
+	// the settings are sent only when they changed since the last report that had them, or a day later
+	SettingsSum string `json:"settingsSum,omitempty"`
+	SettingsAt  int64  `json:"settingsAt,omitempty"`
 }
 
 var (
@@ -143,7 +152,10 @@ func sendReport(why string) int {
 	if len(crash) > 0 {
 		kind = "crash"
 	}
-	body := reportBody(st.Install, kind, logText, scrub(string(crash)))
+	settingsJSON := reportSettingsJSON()
+	sum := shortSum(settingsJSON)
+	withSettings := kind == "crash" || sum != st.SettingsSum || time.Since(time.Unix(st.SettingsAt, 0)) >= settingsEvery
+	body := reportBody(st.Install, kind, logText, scrub(string(crash)), settingsJSON, withSettings)
 	code, err := postReport(body)
 	if err != nil || code != 200 {
 		st.Fails++
@@ -157,6 +169,9 @@ func sendReport(why string) int {
 		_ = logErr("remove crash.txt after its report was sent", os.Remove(dataPath("crash.txt")))
 	}
 	st.LastSent, st.Fails = time.Now().Unix(), 0
+	if withSettings {
+		st.SettingsSum, st.SettingsAt = sum, st.LastSent
+	}
 	if upTo != "" {
 		st.SentUpTo = upTo
 	}
@@ -165,7 +180,8 @@ func sendReport(why string) int {
 		logf("problem: report.json did not keep the last report (read back install changed %v, last sent %d, want %d)",
 			back.Install != st.Install, back.LastSent, st.LastSent)
 	}
-	logf("diagnostics report sent (%s, %d characters of log; %s)", kind, len(logText), why)
+	logf("diagnostics report sent (%s, %d characters of log, %d bytes in all%s; %s)", kind, len(logText), len(body),
+		map[bool]string{true: "", false: ", settings unchanged"}[withSettings], why)
 	return code
 }
 
@@ -187,12 +203,13 @@ func postReport(body []byte) (int, error) {
 	return 200, nil
 }
 
-// reportBody builds the Firestore document. The field names must match diagnostics/firestore.rules.
-func reportBody(install, kind, logText, crash string) []byte {
+// reportBody builds the Firestore document. The field names must match diagnostics/firestore.rules. The settings
+// are left out when they are the same as in an earlier report (diagnostics/fetch.py fills them in from it); the log
+// and the crash are packed (packText).
+func reportBody(install, kind, logText, crash, settingsJSON string, withSettings bool) []byte {
 	f := sysFacts()
 	osText := strings.TrimSpace(fmt.Sprintf("%s %s (build %s)", f["os"], f["osVersion"], f["build"]))
 	device := strings.Trim(strings.Join([]string{strings.TrimSpace(f["maker"] + " " + f["model"]), f["cpu"], f["memory"], f["lang"]}, ", "), ", ")
-	settingsJSON, _ := json.Marshal(reportSettings(getSettings()))
 	str := func(s string, max int) map[string]any {
 		if len(s) > max {
 			s = s[len(s)-max:]
@@ -200,21 +217,65 @@ func reportBody(install, kind, logText, crash string) []byte {
 		return map[string]any{"stringValue": s}
 	}
 	fields := map[string]any{
-		"install":  str(install, 64),
-		"kind":     str(kind, 10),
-		"app":      str(appVersion, 40),
-		"os":       str(osText, 200),
-		"device":   str(device, 300),
-		"settings": str(string(settingsJSON), 4000),
-		"engine":   str(engineSummary(), 8000),
-		"log":      str(logText, reportLogMax),
-		"at":       map[string]any{"timestampValue": time.Now().UTC().Format(time.RFC3339)},
+		"install": str(install, 64),
+		"kind":    str(kind, 10),
+		"app":     str(appVersion, 40),
+		"os":      str(osText, 200),
+		"device":  str(device, 300),
+		"engine":  str(engineSummary(), 8000),
+		"log":     map[string]any{"stringValue": packText(logText, reportPackMax)},
+		"at":      map[string]any{"timestampValue": time.Now().UTC().Format(time.RFC3339)},
+	}
+	if withSettings {
+		fields["settings"] = str(settingsJSON, 4000)
 	}
 	if crash != "" {
-		fields["crash"] = str(crash, 48000)
+		fields["crash"] = map[string]any{"stringValue": packText(crash, 48000)}
 	}
 	b, _ := json.Marshal(map[string]any{"fields": fields})
 	return b
+}
+
+func reportSettingsJSON() string {
+	b, _ := json.Marshal(reportSettings(getSettings()))
+	return string(b)
+}
+
+func shortSum(s string) string {
+	h := sha256.Sum256([]byte(s))
+	return hex.EncodeToString(h[:8])
+}
+
+// packPrefix marks a packed text: gzip, then base64 (diagnostics/fetch.py unpacks it). A log packs to a third or less,
+// so a report is smaller and a busy day still fits (up to reportLogMax characters of log before packing).
+const packPrefix = "gz1:"
+
+// packText packs s into at most max characters, keeping its newest lines (the end) when even packed it is too
+// long. A text that packing would not make shorter is sent as it is (cut to max, newest kept).
+func packText(s string, max int) string {
+	for len(s) > 0 {
+		var buf bytes.Buffer
+		zw, _ := gzip.NewWriterLevel(&buf, gzip.BestCompression)
+		_, _ = zw.Write([]byte(s))
+		_ = zw.Close()
+		packed := packPrefix + base64.StdEncoding.EncodeToString(buf.Bytes())
+		if len(packed) >= len(s) {
+			break
+		}
+		if len(packed) <= max {
+			return packed
+		}
+		// keep the newer part, about as much as fits, from the start of a line
+		keep := int(float64(len(s)) * float64(max) / float64(len(packed)) * 0.95)
+		s = s[len(s)-keep:]
+		if i := strings.IndexByte(s, '\n'); i >= 0 && i < len(s)-1 {
+			s = s[i+1:]
+		}
+	}
+	if len(s) > max {
+		s = s[len(s)-max:]
+	}
+	return s
 }
 
 // reportSettings is the settings as on/off values, numbers and counts: lists only as how many entries they have,

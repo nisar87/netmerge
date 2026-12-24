@@ -1,8 +1,12 @@
 package main
 
 import (
+	"bytes"
+	"compress/gzip"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -74,7 +78,7 @@ func TestReportFieldsMatchTheRules(t *testing.T) {
 	var doc struct {
 		Fields map[string]json.RawMessage `json:"fields"`
 	}
-	if err := json.Unmarshal(reportBody("id", "crash", "log", "crash text"), &doc); err != nil {
+	if err := json.Unmarshal(reportBody("id", "crash", "log", "crash text", "{}", true), &doc); err != nil {
 		t.Fatal(err)
 	}
 	for k := range doc.Fields {
@@ -172,7 +176,7 @@ func TestReportAcceptedByFirestore(t *testing.T) {
 	if os.Getenv("NETMERGE_REPORT_LIVE") == "" {
 		t.Skip("set NETMERGE_REPORT_LIVE=1 to send a test report")
 	}
-	body := reportBody("ci-test-"+randomHex(4), "log", "2026-01-01 00:00:00  CI test report\n", "")
+	body := reportBody("ci-test-"+randomHex(4), "log", strings.Repeat("2026-01-01 00:00:00  CI test report\n", 50), "", "{}", true)
 	code, err := postReport(body)
 	if code != 200 {
 		t.Fatalf("report refused: %d %v", code, err)
@@ -327,5 +331,82 @@ func TestEmptyCrashFileInUseIsLoggedOnce(t *testing.T) {
 	}
 	if n := strings.Count(readLog(), "remove an empty crash.txt"); n != 1 {
 		t.Fatalf("logged %d times, want once:\n%s", n, readLog())
+	}
+}
+
+// A log packs to a fraction of its size and unpacks to the same text; one too big even packed keeps its newest lines.
+func TestPackTextKeepsTheNewestLines(t *testing.T) {
+	var sb strings.Builder
+	for i := 0; i < 4000; i++ {
+		fmt.Fprintf(&sb, "2026-12-23 22:%02d:%02d  counts in the last minute: tcp.LINK2.timeout=%d\n", i/60%60, i%60, i%37)
+	}
+	text := sb.String()
+	unpack := func(p string) string {
+		t.Helper()
+		if !strings.HasPrefix(p, packPrefix) {
+			t.Fatalf("not packed: %.40q", p)
+		}
+		raw, err := base64.StdEncoding.DecodeString(p[len(packPrefix):])
+		if err != nil {
+			t.Fatal(err)
+		}
+		zr, err := gzip.NewReader(bytes.NewReader(raw))
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, _ := io.ReadAll(zr)
+		return string(b)
+	}
+	p := packText(text, reportPackMax)
+	if got := unpack(p); got != text || len(p)*3 > len(text) {
+		t.Fatalf("round trip %v, packed %d of %d", got == text, len(p), len(text))
+	}
+	small := packText(text, 3000)
+	got := unpack(small)
+	if len(small) > 3000 || !strings.HasSuffix(text, got) || !strings.HasPrefix(got, "2026-") || len(got) < 6000 {
+		t.Fatalf("packed %d, kept %d characters, starts %.30q", len(small), len(got), got)
+	}
+	// a short text that packing would not make shorter is sent as it is
+	if p := packText("2026-01-01 00:00:00  one line\n", 1000); strings.HasPrefix(p, packPrefix) {
+		t.Fatalf("short text packed: %q", p)
+	}
+}
+
+// The settings are sent once and then only when they change (or with a crash report, or a day later).
+func TestReportSettingsOnlyWhenChanged(t *testing.T) {
+	old := rootDir
+	rootDir = t.TempDir()
+	defer func() { rootDir = old }()
+	_ = os.MkdirAll(filepath.Join(rootDir, "data"), 0o755)
+	loadSettings()
+	var got []map[string]map[string]string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		var doc struct {
+			Fields map[string]map[string]string `json:"fields"`
+		}
+		_ = json.Unmarshal(b, &doc)
+		got = append(got, doc.Fields)
+	}))
+	defer srv.Close()
+	oldURL := reportURL
+	reportURL = srv.URL
+	defer func() { reportURL = oldURL }()
+
+	sendReport("test")
+	sendReport("test")
+	updateSettings(func(s *Settings) { s.AutoStart = !s.AutoStart })
+	sendReport("test")
+	_ = os.WriteFile(dataPath("crash.txt"), []byte("panic: boom"), 0o644)
+	sendReport("test")
+	st := loadReportState()
+	st.SettingsAt -= int64(settingsEvery / time.Second)
+	saveReportState(st)
+	sendReport("test")
+	want := []bool{true, false, true, true, true}
+	for i, w := range want {
+		if _, has := got[i]["settings"]; has != w {
+			t.Fatalf("report %d has settings %v, want %v", i, has, w)
+		}
 	}
 }
