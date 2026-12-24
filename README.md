@@ -107,7 +107,7 @@ So that problems can be found and fixed without anyone asking you for log files,
 - the NetMerge version, the Windows version, and the PC's make, model, processor and memory;
 - your settings as on/off values and numbers; lists (app rules, sites, addresses, devices) only as how many entries they have;
 - a summary of your connections: their type (Wi-Fi, Ethernet, phone), whether they work, their delay and speed;
-- NetMerge's own log since the last report, at most about 100 KB, with the last two parts of every IP address, hardware addresses, device names and the Windows user name in folder paths taken out;
+- NetMerge's own log since the last report, compressed, at most about 100 KB, with the last two parts of every IP address, hardware addresses, device names and the Windows user name in folder paths taken out;
 - after a crash: what crashed and where in NetMerge's code.
 
 **What a report never holds:** the websites you visit, the apps you use, the contents of anything you send or receive, your files, passwords, or names you gave to devices.

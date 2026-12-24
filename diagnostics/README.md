@@ -22,10 +22,10 @@ in the collection `reports`:
 | `kind` | `log`, or `crash` when a crash report is waiting |
 | `app` | NetMerge version |
 | `os`, `device` | Windows version and build; PC make, model, processor, memory, language |
-| `settings` | settings as on/off values and numbers, lists as counts (`reportSettings`) |
+| `settings` | settings as on/off values and numbers, lists as counts (`reportSettings`); from 3.23.29 only when changed since the last report that had them, with a crash, or once a day: `fetch.py` fills a report without them from the install's earlier one (`settingsFrom`) |
 | `engine` | engine version and state, each connection's type, health, delay, speed |
-| `log` | `netmerge.log` since the last report, repeated lines counted, newest ~100 KB, scrubbed (`scrub`) |
-| `crash` | Go runtime crash (`go-crash.log`), a recovered crash with its stack, or the engine's last output when it stopped unexpectedly |
+| `log` | `netmerge.log` since the last report, repeated lines counted, scrubbed (`scrub`); from 3.23.29 packed (`gz1:` + base64 of gzip, `packText`): up to 400 KB of log in at most ~105 KB, newest kept. `fetch.py` unpacks it |
+| `crash` | (packed like `log`) Go runtime crash (`go-crash.log`), a recovered crash with its stack, or the engine's last output when it stopped unexpectedly |
 | `at` | time sent |
 
 The log (`eventlog.go`) holds: start-up facts, how the last run ended (Windows shut down, restarted or signed out,
