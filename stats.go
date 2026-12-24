@@ -262,7 +262,7 @@ func sample(slow bool) {
 		dtC = cNow.Sub(lastCounterAt).Seconds()
 	}
 	loadNote := stallLoad(time.Duration(dtC * float64(time.Second)))
-	if dtC > 2.2 {
+	if dtC > 2.2 && stalls.note(cNow, time.Duration(dtC*float64(time.Second)), sampleClock.top()) {
 		logf("sampler was held up for %.1f s; slow steps: %s%s", dtC, sampleClock.slowest(300*time.Millisecond), loadNote)
 	}
 	sampleClock.reset(cNow)

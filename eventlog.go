@@ -74,28 +74,30 @@ func count(key string) {
 	countMu.Unlock()
 }
 
-func flushCounts() {
+func flushCounts() { flushCountsAt(time.Now(), false) }
+
+// flushCountsAt hands the minute's counts to countSum, which writes a busy minute in full (or sums up a long run of
+// them) and adds a quiet one to an hourly total; closing writes everything summed up so far.
+func flushCountsAt(now time.Time, closing bool) {
 	countMu.Lock()
-	if len(counts) == 0 {
-		countMu.Unlock()
-		return
-	}
-	keys := make([]string, 0, len(counts))
-	for k := range counts {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	parts := make([]string, 0, len(keys))
-	for _, k := range keys {
-		parts = append(parts, fmt.Sprintf("%s=%d", k, counts[k]))
-	}
+	m := counts
 	counts = map[string]int{}
-	detail := failDetailLine()
+	detail := ""
+	if len(m) > 0 {
+		detail = failDetailLine()
+	}
+	lines := countSum.minute(now, m, detail != "")
+	if closing {
+		lines = append(lines, countSum.flush(now)...)
+	}
 	countMu.Unlock()
-	logf("counts in the last minute: %s", strings.Join(parts, " "))
+	for _, l := range lines {
+		logf("%s", l)
+	}
 	if detail != "" {
 		logf("%s", detail)
 	}
+	stalls.flush(now, closing)
 }
 
 // ---- what many failed connections have in common ----
@@ -324,7 +326,7 @@ func saveAndStop() {
 		eventsSave()
 		historySave()
 		engine.Stop()
-		flushCounts()
+		flushCountsAt(time.Now(), true)
 	})
 }
 
