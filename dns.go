@@ -83,14 +83,20 @@ func buildDNSConfig(s Settings) map[string]any {
 		d["nameserver"] = ns
 		d["default-nameserver"] = boot
 	}
+	// home network names (the router as router.lan, a NAS as nas.local) only the router knows: they go to the
+	// Windows DNS servers, never to the public ones, which answer "no such name"
+	pol := map[string]any{}
+	for _, dom := range []string{"lan", "local", "corp", "internal", "home.arpa"} {
+		pol["+."+dom] = []string{"system"}
+	}
 	if dnsActive(s) && len(s.DNSDomains) > 0 {
-		pol := map[string]any{}
 		for _, dom := range s.DNSDomains {
 			pol["+."+dom] = []string{"system"} // company names keep using the Windows DNS
 			filter = append(filter, "+."+dom)
 		}
-		d["nameserver-policy"] = pol
 	}
+	filter = append(filter, "+.home.arpa")
+	d["nameserver-policy"] = pol
 	d["fake-ip-filter"] = filter
 	return d
 }

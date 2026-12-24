@@ -43,7 +43,12 @@ type udpFlow struct {
 	tr      *tracked
 	last    atomic.Int64
 	errs    atomic.Int32 // sends that failed in a row (the line's adapter went away or lost its network)
+	lastIn  atomic.Int64 // when the last reply arrived (0: none yet)
 }
+
+// udpSilent: a flow that had replies and then gets none for this long while the app keeps sending has lost its
+// line (the line's internet went down: sending still "works", nothing comes back).
+const udpSilent = 10 * time.Second
 
 func newUDPTable(e *Engine) *udpTable {
 	t := &udpTable{e: e, sessions: map[string]*udpSession{}, flows: map[string]*udpFlow{}}
@@ -149,6 +154,13 @@ func (t *udpTable) write(f *udpFlow, payload []byte) {
 	if f.tr != nil {
 		t.e.tracker.addUp(f.tr, int64(n))
 	}
+	if in := f.lastIn.Load(); in > 0 && now-in > int64(udpSilent) {
+		// A call or game on a line whose internet went down stayed there for as long as the app kept sending:
+		// sending to a dead line does not fail. Forget the flow, so the app's next packet is routed again (to a
+		// line that works); the call app sees the new address and carries on there.
+		f.lastIn.Store(0)
+		udpForget{t, f}.Close()
+	}
 }
 
 // finish ends the "pending" state: on success the queued packets are sent, on failure the flow is forgotten so
@@ -234,17 +246,17 @@ func (t *udpTable) openFlow(f *udpFlow, m *Metadata, client string, reply replyF
 		if !l.udp {
 			continue
 		}
-		skey := client + "|" + l.Base()
+		iface := l.iface
+		if iface == "" {
+			iface = e.outInterface(remote.Addr())
+		}
+		skey := client + "|" + l.Base() + "|" + iface // DIRECT can change line while the default line is down
 		t.mu.Lock()
 		sess = t.sessions[skey]
 		t.mu.Unlock()
 		if sess != nil {
 			used = l
 			break
-		}
-		iface := l.iface
-		if iface == "" {
-			iface = e.defaultInterface()
 		}
 		c, err := listenUDPOn(iface)
 		if err != nil {
@@ -292,6 +304,7 @@ func (t *udpTable) readLoop(s *udpSession) {
 		host, src := "", from
 		if f != nil {
 			f.last.Store(time.Now().UnixNano())
+			f.lastIn.Store(time.Now().UnixNano())
 			host = f.host
 			if f.orig.IsValid() {
 				src = f.orig

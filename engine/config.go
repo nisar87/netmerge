@@ -51,6 +51,9 @@ type TunConfig struct {
 	RouteExcludeAddress []string `json:"route-exclude-address"`
 	DNSHijack           []string `json:"dns-hijack"`
 	MTU                 int      `json:"mtu"`
+	// DeadInterfaces: lines NetMerge found without internet. Traffic that leaves by the PC's default line
+	// (DIRECT, DNS) uses a working line instead while the default line is one of them.
+	DeadInterfaces []string `json:"dead-interfaces"`
 }
 
 type ProxyConfig struct {

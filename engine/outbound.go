@@ -7,6 +7,7 @@ import (
 	"hash/fnv"
 	"net"
 	"net/netip"
+	"sort"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -301,17 +302,21 @@ func (r *Router) resolvePlan(target string, m *Metadata) (*plan, error) {
 			if primary {
 				groups = append(groups, x.name)
 			}
-			start := 0
+			order := make([]string, len(x.members))
 			if x.strategy == "round-robin" {
+				start := 0
 				if primary {
 					start = int((x.next.Add(1) - 1) % uint64(len(x.members)))
 				}
+				for i := range order {
+					order[i] = x.members[(start+i)%len(x.members)]
+				}
 			} else {
-				start = int(hashKey(m) % uint64(len(x.members)))
+				order = rendezvous(hashKey(m), x.members)
 			}
 			var out []*Line
-			for i := 0; i < len(x.members); i++ {
-				more, err := walk(x.members[(start+i)%len(x.members)], depth+1, primary && i == 0)
+			for i, mn := range order {
+				more, err := walk(mn, depth+1, primary && i == 0)
 				if err != nil {
 					return nil, err
 				}
@@ -354,13 +359,7 @@ func (r *Router) resolvePlan(target string, m *Metadata) (*plan, error) {
 func hashKey(m *Metadata) uint64 {
 	k := m.ruleHost()
 	if k != "" {
-		parts := strings.Split(strings.ToLower(k), ".")
-		if len(parts) > 2 {
-			k = strings.Join(parts[len(parts)-2:], ".")
-			if len(parts[len(parts)-2]) <= 3 && len(parts) > 2 { // co.uk, com.pk ...
-				k = strings.Join(parts[len(parts)-3:], ".")
-			}
-		}
+		k = siteOf(k)
 	} else if m.DstIP.IsValid() {
 		k = m.DstIP.Unmap().String()
 	}
@@ -481,12 +480,12 @@ func (d *dialer) dialLine(ctx context.Context, l *Line, network string, m *Metad
 	if err != nil {
 		return nil, err
 	}
-	iface := l.iface
-	if iface == "" {
-		iface = d.e.defaultInterface()
-	}
 	var lastErr error
 	for _, a := range addrs {
+		iface := l.iface
+		if iface == "" {
+			iface = d.e.outInterface(a)
+		}
 		nd := &net.Dialer{Timeout: dialTimeout, KeepAlive: 30 * time.Second}
 		if err := bindDialer(nd, iface, a); err != nil {
 			return nil, err
@@ -535,7 +534,7 @@ func (d *dialer) listenUDP(p *plan) (*net.UDPConn, *Line, error) {
 		}
 		iface := l.iface
 		if iface == "" {
-			iface = d.e.defaultInterface()
+			iface = d.e.outInterface(netip.Addr{})
 		}
 		c, err := listenUDPOn(iface)
 		if err == nil {
@@ -547,4 +546,62 @@ func (d *dialer) listenUDP(p *plan) (*net.UDPConn, *Line, error) {
 		lastErr = errors.New("no line carries UDP")
 	}
 	return nil, nil, lastErr
+}
+
+// secondLevel are the labels that sit under a country's domain as a public suffix: co.uk, com.pk, gov.pk, ac.jp...
+var secondLevel = map[string]bool{"com": true, "co": true, "org": true, "net": true, "gov": true, "edu": true,
+	"ac": true, "or": true, "ne": true, "go": true, "gob": true, "mil": true, "nic": true, "ltd": true, "plc": true,
+	"web": true, "biz": true, "info": true, "nom": true, "sch": true}
+
+// siteOf gives the site a host name belongs to (its registrable domain), so that all of a site's names stay on one
+// line: www.hbl.com and secure.hbl.com are both "hbl.com", online.bank.com.pk is "bank.com.pk". A short site name
+// (hbl, ubl, x, bbc) under .com is a site of its own, not a suffix like the "co" of co.uk: that mistake split the
+// names of such sites over two lines, which signs people out of banks.
+func siteOf(host string) string {
+	parts := strings.Split(strings.Trim(strings.ToLower(host), "."), ".")
+	if len(parts) <= 2 {
+		return strings.Join(parts, ".")
+	}
+	n := 2
+	if tld, sld := parts[len(parts)-1], parts[len(parts)-2]; len(tld) == 2 && secondLevel[sld] {
+		n = 3
+	}
+	return strings.Join(parts[len(parts)-n:], ".")
+}
+
+// rendezvous orders the members for a key by highest random weight: each member gets a score from the key and its
+// own name, best first. When a line leaves or comes back only the sites whose best member it was move; with
+// "hash % members" nearly every site moved to another line at once, signing people out of many sites together.
+func rendezvous(key uint64, members []string) []string {
+	type scored struct {
+		name  string
+		score uint64
+	}
+	sc := make([]scored, len(members))
+	for i, mn := range members {
+		h := fnv.New64a()
+		var b [8]byte
+		for j := range b {
+			b[j] = byte(key >> (8 * j))
+		}
+		h.Write(b[:])
+		h.Write([]byte(mn))
+		sc[i] = scored{mn, mix64(h.Sum64())}
+	}
+	sort.SliceStable(sc, func(a, b int) bool { return sc[a].score > sc[b].score })
+	out := make([]string, len(sc))
+	for i, x := range sc {
+		out[i] = x.name
+	}
+	return out
+}
+
+// mix64 spreads the bits of an FNV hash (whose last bytes decide too little on their own)
+func mix64(x uint64) uint64 {
+	x ^= x >> 33
+	x *= 0xff51afd7ed558ccd
+	x ^= x >> 33
+	x *= 0xc4ceb3f99e10b97f
+	x ^= x >> 33
+	return x
 }

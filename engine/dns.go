@@ -183,8 +183,11 @@ func (d *dnsService) answer(q []byte) []byte {
 // meant for its own network.
 func (d *dnsService) resolve(ctx context.Context, host string, v6 bool, iface string) ([]netip.Addr, error) {
 	host = strings.ToLower(strings.TrimSuffix(host, "."))
+	// each line keeps its own answers: a provider's DNS points to servers close to that provider (a video cache
+	// inside it), which are slow or closed to the other provider's line
+	key := iface + "|" + host
 	d.mu.Lock()
-	if c, ok := d.cache[host]; ok && time.Now().Before(c.until) {
+	if c, ok := d.cache[key]; ok && time.Now().Before(c.until) {
 		d.mu.Unlock()
 		return c.addrs, nil
 	}
@@ -222,7 +225,7 @@ func (d *dnsService) resolve(ctx context.Context, host string, v6 bool, iface st
 	if len(d.cache) > 10000 {
 		d.cache = map[string]dnsCacheEntry{}
 	}
-	d.cache[host] = dnsCacheEntry{addrs: all, until: time.Now().Add(time.Duration(ttl) * time.Second)}
+	d.cache[key] = dnsCacheEntry{addrs: all, until: time.Now().Add(time.Duration(ttl) * time.Second)}
 	d.mu.Unlock()
 	return all, nil
 }
@@ -269,7 +272,11 @@ func (d *dnsService) udpQuery(ctx context.Context, server string, q []byte, ifac
 		server = net.JoinHostPort(strings.TrimPrefix(strings.TrimPrefix(server, "udp://"), "tcp://"), "53")
 	}
 	if iface == "" {
-		iface = d.e.defaultInterface()
+		if ap, err := netip.ParseAddrPort(server); err == nil {
+			iface = d.e.outInterface(ap.Addr()) // a public server: a working line; the router: its own line
+		} else {
+			iface = d.e.defaultInterface()
+		}
 	}
 	c, err := listenUDPOn(iface)
 	if err != nil {
@@ -351,7 +358,7 @@ func (d *dnsService) doh(ctx context.Context, url string, q []byte, iface string
 // dialForDoH connects to a DoH server: a name is looked up with the plain "default-nameserver" addresses.
 func (d *dnsService) dialForDoH(ctx context.Context, network, addr, iface string) (net.Conn, error) {
 	if iface == "" {
-		iface = d.e.defaultInterface()
+		iface = d.e.outInterface(netip.Addr{}) // DoH servers are on the internet
 	}
 	host, port, err := net.SplitHostPort(addr)
 	if err != nil {
