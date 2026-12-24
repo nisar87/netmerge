@@ -48,3 +48,11 @@ workflow reads the reports with the CI service account (`netmerge-ci@netmerge-te
 encrypts them with that key and leaves them on the branch `diagnostics-data` (one commit, replaced each run). This
 repository is public: the workflow log shows only counts, and no lasting key exists that opens a run (the private
 half lives only while read.sh runs).
+
+## Summing them up
+
+`python3 -I diagnostics/summary.py reports.jsonl` prints, for each real install, its version, Windows build, PC model,
+each connection's adapter and driver (from 3.23.29: the `connection hardware` log line and `adapter=`/`driver=` in
+`engine`) and its problems, then the problems grouped by network adapter, driver, PC model, Windows build and version.
+`tcp.LINK2` counts are matched to the connection through the order of `settings.links` (and from 3.23.29 `proxy=` in
+`engine`). Its output comes from the reports: read it in the terminal, never paste it anywhere public.
