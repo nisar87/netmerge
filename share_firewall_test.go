@@ -14,10 +14,16 @@ func withShareFirewall(t *testing.T, fn func(on bool, port, ssPort int) error) {
 	updateSettings(func(s *Settings) { s.Share = &ShareSettings{Enabled: true, Pass: "pw", Port: 7890, SSPort: 8388} })
 	shareFwMu.Lock()
 	shareFwKey, shareFwFails, setShareFirewallFn = "", 0, fn
+	delay := shareFwRetryDelay
+	shareFwRetryDelay = time.Hour // tests that want the timed retry shorten it
 	shareFwMu.Unlock()
 	t.Cleanup(func() {
 		shareFwMu.Lock()
-		shareFwKey, shareFwFails, setShareFirewallFn = "", 0, setShareFirewall
+		if shareFwTimer != nil {
+			shareFwTimer.Stop()
+			shareFwTimer = nil
+		}
+		shareFwKey, shareFwFails, setShareFirewallFn, shareFwRetryDelay = "", 0, setShareFirewall, delay
 		shareFwMu.Unlock()
 	})
 }
@@ -77,5 +83,33 @@ func TestShareFirewallRetriesAfterFailure(t *testing.T) {
 	}
 	if calls != shareFwTries {
 		t.Fatalf("runs %d, want %d", calls, shareFwTries)
+	}
+}
+
+// Right after an update Windows Firewall refused the rule while the engine's adapter was being set up, and the next
+// reload came 28 minutes later: a refused rule is now tried again by itself after a pause, without any reload.
+func TestShareFirewallRetriesByItself(t *testing.T) {
+	rootDir = t.TempDir()
+	var calls int32
+	withShareFirewall(t, func(on bool, port, ssPort int) error {
+		if atomic.AddInt32(&calls, 1) == 1 {
+			return errors.New("refused")
+		}
+		return nil
+	})
+	shareFwMu.Lock()
+	shareFwRetryDelay = 10 * time.Millisecond
+	shareFwMu.Unlock()
+	syncShareFirewall()
+	deadline := time.Now().Add(2 * time.Second)
+	for atomic.LoadInt32(&calls) < 2 && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	time.Sleep(50 * time.Millisecond) // no further runs once it worked
+	shareFwMu.Lock()
+	key, fails, pending := shareFwKey, shareFwFails, shareFwTimer != nil
+	shareFwMu.Unlock()
+	if n := atomic.LoadInt32(&calls); n != 2 || key == "" || fails != 0 || pending {
+		t.Fatalf("runs %d, key %q, fails %d, retry pending %v; want 2 runs and the rule recorded", n, key, fails, pending)
 	}
 }

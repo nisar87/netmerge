@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 )
 
 // Proxy sharing: other devices on your network (a phone, a tablet) can send their traffic through NetMerge by
@@ -144,16 +145,20 @@ var (
 	shareFwMu    sync.Mutex
 	shareFwKey   string
 	shareFwFails int
-	// setShareFirewallFn is swapped by tests
+	shareFwTimer *time.Timer
+	// setShareFirewallFn and shareFwRetryDelay are swapped by tests
 	setShareFirewallFn = setShareFirewall
+	shareFwRetryDelay  = 20 * time.Second
 )
 
-// shareFwTries is how often a rule that Windows refused is tried again (at the next reloads) before giving up.
+// shareFwTries is how often a rule that Windows refused is tried before giving up.
 const shareFwTries = 3
 
 // syncShareFirewall makes the firewall rule match the proxy-sharing setting (only when it changed). Starting merging
 // and a reload can call it at the same moment; one at a time, or two netsh runs delete each other's rule and Windows
-// Firewall refuses both (a report showed that right after an update). A rule that failed is tried again later.
+// Firewall refuses both (a report showed that right after an update). A rule that failed is tried again by itself a
+// little later (and at the next reloads): right after an update Windows Firewall can refuse while the engine's network
+// adapter is being set up, and a steady connection may bring no reload for hours.
 func syncShareFirewall() {
 	shareFwMu.Lock()
 	defer shareFwMu.Unlock()
@@ -163,12 +168,20 @@ func syncShareFirewall() {
 	if key == shareFwKey {
 		return
 	}
+	if shareFwTimer != nil {
+		shareFwTimer.Stop()
+		shareFwTimer = nil
+	}
 	if err := setShareFirewallFn(on, c.Port, c.SSPort); err != nil {
 		shareFwFails++
 		if shareFwFails < shareFwTries {
-			return // shareFwKey unchanged: the next sync tries again
+			// shareFwKey unchanged: the next sync tries again, and one comes by itself after a pause
+			shareFwTimer = time.AfterFunc(time.Duration(shareFwFails)*shareFwRetryDelay, syncShareFirewall)
+			return
 		}
 		logf("firewall rule for proxy sharing: giving up after %d tries", shareFwFails)
+	} else if shareFwFails > 0 {
+		logf("firewall rule for proxy sharing: worked on try %d", shareFwFails+1)
 	}
 	shareFwKey, shareFwFails = key, 0
 }
