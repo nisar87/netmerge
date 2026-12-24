@@ -341,13 +341,17 @@ func engineSummary() string {
 	if snap.Error != "" {
 		fmt.Fprintf(&sb, "error: %s\n", scrub(snap.Error))
 	}
+	proxy := map[string]string{} // the name the engine's lines use in the counts (tcp.LINK2.timeout)
+	for i, l := range getSettings().Links {
+		proxy[l.Name] = linkProxyName(i)
+	}
 	for _, l := range snap.Links {
 		hs := "unknown"
 		if l.Healthy != nil {
 			hs = fmt.Sprint(*l.Healthy)
 		}
-		fmt.Fprintf(&sb, "%s: kind=%s present=%v enabled=%v healthy=%s delay=%dms rate=%s slots=%d quotaOut=%v\n",
-			l.Name, l.Kind, l.Present, l.Enabled, hs, l.Delay, l.LinkRate, l.Slots, l.QuotaOut)
+		fmt.Fprintf(&sb, "%s: proxy=%s kind=%s present=%v enabled=%v healthy=%s delay=%dms rate=%s slots=%d quotaOut=%v adapter=%q driver=%q\n",
+			l.Name, proxy[l.Name], l.Kind, l.Present, l.Enabled, hs, l.Delay, l.LinkRate, l.Slots, l.QuotaOut, scrub(l.Desc), driverOf(l.Desc))
 	}
 	return sb.String()
 }

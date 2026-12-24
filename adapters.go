@@ -138,6 +138,7 @@ func logAdapterChanges(before, now []Adapter, first bool) {
 	desc := func(a Adapter) string {
 		return fmt.Sprintf("%s (%s, %s, gateway %s, %s)", a.Name, a.Kind, a.Desc, maskIP(a.Gateway), a.LinkRate)
 	}
+	noteAdapterHardware(now)
 	old := map[string]Adapter{}
 	for _, a := range before {
 		old[a.Name] = a
