@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.23.33
+
+- **Better information when a line stays down.** When NetMerge leaves a line out because it is not reaching the internet, its log now notes where the check stops (finding the website, connecting, or waiting for an answer) and whether the line's own router answers. That tells a weak or stuck Wi-Fi apart from a router that has lost its internet, so we can fix line problems faster. No website names or addresses are written down.
+
 ## 3.23.32
 
 - **A copy to another PC no longer throws off how lines are shared.** NetMerge learns how fast each line is from what it carries. It counted everything on the network adapter, including copies to another PC or a NAS, casting to a TV, and phones on your home network. One minute of copying could make a line look like 880 Mbit/s, and that line then got nearly every new connection for an hour. NetMerge now learns only from internet traffic.
