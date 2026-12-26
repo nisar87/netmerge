@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"net"
 	"net/http"
@@ -118,17 +119,18 @@ func probeOne(name string, a Adapter) {
 	}
 	c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	ok, delay, portal := false, 0, false
-	lastErr, portalWhy := "", ""
+	lastErr, portalWhy, lastStep := "", "", ""
 	began := time.Now()
 	for _, u := range probeURLs {
 		if failing && time.Since(began) > 4*time.Second {
 			break // re-checking a failing line: one slow round is answer enough
 		}
 		start := time.Now()
-		req, _ := http.NewRequest("GET", u, nil)
+		steps := &checkSteps{}
+		req, _ := http.NewRequestWithContext(steps.with(context.Background()), "GET", u, nil)
 		resp, err := c.Do(req)
 		if err != nil {
-			lastErr = err.Error()
+			lastErr, lastStep = err.Error(), steps.name()
 			continue
 		}
 		bl := 0
@@ -168,6 +170,10 @@ func probeOne(name string, a Adapter) {
 	}
 	probes[name] = st
 	probeMu.Unlock()
+	if (!st.dead || (!ok && !portal)) && lineDiagDue(name, st.dead, st.dead && !was, time.Now()) {
+		since := st.since
+		go safely("line detail "+name, func() { lineDownDetail(name, a, lastStep, lastErr, since) })
+	}
 	if st.dead && st.goods > 0 {
 		// answering again: check again soon, so it rejoins in about 10 seconds rather than half a minute
 		time.AfterFunc(5*time.Second, func() { safely("probe "+name, func() { reprobe(name) }) })
