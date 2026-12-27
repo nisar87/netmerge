@@ -92,6 +92,18 @@ func ifCounters64() map[int][2]uint64 {
 	return out
 }
 
+// ifCounters64For gives the made-up counters of the given adapters only, as Windows reads them one row each.
+func ifCounters64For(indices []int) map[int][2]uint64 {
+	all := ifCounters64()
+	out := map[int][2]uint64{}
+	for _, idx := range indices {
+		if v, ok := all[idx]; ok {
+			out[idx] = v
+		}
+	}
+	return out
+}
+
 func bootTime() time.Time { return fakeBoot }
 
 func readSysFacts() map[string]string {

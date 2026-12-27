@@ -9,6 +9,7 @@ import (
 
 var (
 	pGetIfTable2    = iphlpapi.NewProc("GetIfTable2")
+	pGetIfEntry2    = iphlpapi.NewProc("GetIfEntry2")
 	pFreeMibTable   = iphlpapi.NewProc("FreeMibTable")
 	pGetTickCount64 = kernel32t.NewProc("GetTickCount64")
 )
@@ -37,6 +38,25 @@ func ifCounters64() map[int][2]uint64 {
 		in := *(*uint64)(unsafe.Add(row, ifRow2InOctets))
 		out := *(*uint64)(unsafe.Add(row, ifRow2OutOctets))
 		res[int(idx)] = [2]uint64{in, out}
+	}
+	return res
+}
+
+// ifCounters64For reads the 64-bit byte counters of the given adapters only, one row each (GetIfEntry2), instead of
+// the whole table. An adapter that cannot be read (it went away a moment ago) is left out, as the table would.
+func ifCounters64For(indices []int) map[int][2]uint64 {
+	if pGetIfEntry2.Find() != nil {
+		return nil
+	}
+	res := make(map[int][2]uint64, len(indices))
+	for _, idx := range indices {
+		var row [ifRow2Size / 8]uint64 // MIB_IF_ROW2, 8-byte aligned; InterfaceLuid zero, so Windows goes by the index
+		p := unsafe.Pointer(&row[0])
+		*(*uint32)(unsafe.Add(p, ifRow2Index)) = uint32(idx)
+		if r, _, _ := pGetIfEntry2.Call(uintptr(p)); r != 0 {
+			continue
+		}
+		res[idx] = [2]uint64{*(*uint64)(unsafe.Add(p, ifRow2InOctets)), *(*uint64)(unsafe.Add(p, ifRow2OutOctets))}
 	}
 	return res
 }
