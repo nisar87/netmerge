@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.23.34
+
+- **Speeds keep updating on a busy PC.** Once a second NetMerge reads how much each line has carried. It asked Windows for every network interface on the PC, often 50 or more (including hidden ones for VPNs, Bluetooth and virtual machines), and when the PC was very busy that one question could take from 2 to 17 seconds. Meanwhile the speeds on screen stood still. NetMerge now asks only about the lines it uses.
+
 ## 3.23.33
 
 - **Better information when a line stays down.** When NetMerge leaves a line out because it is not reaching the internet, its log now notes where the check stops (finding the website, connecting, or waiting for an answer) and whether the line's own router answers. That tells a weak or stuck Wi-Fi apart from a router that has lost its internet, so we can fix line problems faster. No website names or addresses are written down.
