@@ -75,6 +75,31 @@ func TestCounters64(t *testing.T) {
 	}
 }
 
+// Reading one adapter's row gives the same counters as the whole table (read moments apart, so close).
+func TestCounters64ForListedAdapters(t *testing.T) {
+	table := ifCounters64()
+	var idx []int
+	for i := range table {
+		idx = append(idx, i)
+	}
+	rows := ifCounters64For(idx)
+	if len(rows) == 0 {
+		t.Fatal("no rows read")
+	}
+	for i, w := range rows {
+		v, ok := table[i]
+		if !ok {
+			continue
+		}
+		if w[0] < v[0] || w[0]-v[0] > 50<<20 || w[1] < v[1] || w[1]-v[1] > 50<<20 {
+			t.Fatalf("adapter %d: row %v, table %v", i, w, v)
+		}
+	}
+	if len(rows) < len(table)/2 {
+		t.Fatalf("read %d of %d adapters", len(rows), len(table))
+	}
+}
+
 // The quick adapter list must match what PowerShell reports.
 func TestAdaptersAPIMatchesPowerShell(t *testing.T) {
 	start := time.Now()
