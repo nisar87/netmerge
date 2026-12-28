@@ -46,9 +46,13 @@ type udpFlow struct {
 	lastIn  atomic.Int64 // when the last reply arrived (0: none yet)
 }
 
-// udpSilent: a flow that had replies and then gets none for this long while the app keeps sending has lost its
+// udpSilent: a flow that had replies and then gets none for this long while the app keeps sending, on a line that
+// NetMerge found without internet, has lost its line. udpSilentLong: the same on a line not (yet) found dead.
 // line (the line's internet went down: sending still "works", nothing comes back).
-const udpSilent = 10 * time.Second
+const (
+	udpSilent     = 10 * time.Second
+	udpSilentLong = 60 * time.Second
+)
 
 func newUDPTable(e *Engine) *udpTable {
 	t := &udpTable{e: e, sessions: map[string]*udpSession{}, flows: map[string]*udpFlow{}}
@@ -154,7 +158,7 @@ func (t *udpTable) write(f *udpFlow, payload []byte) {
 	if f.tr != nil {
 		t.e.tracker.addUp(f.tr, int64(n))
 	}
-	if in := f.lastIn.Load(); in > 0 && now-in > int64(udpSilent) {
+	if in := f.lastIn.Load(); in > 0 && now-in > int64(udpSilent) && (now-in > int64(udpSilentLong) || t.lineDead(f.sess)) {
 		// A call or game on a line whose internet went down stayed there for as long as the app kept sending:
 		// sending to a dead line does not fail. Forget the flow, so the app's next packet is routed again (to a
 		// line that works); the call app sees the new address and carries on there.
@@ -344,6 +348,26 @@ func (u udpForget) Close() error {
 		t.e.tracker.remove(f.tr)
 	}
 	return nil
+}
+
+// lineDead: NetMerge found the session's line without internet (tun.dead-interfaces). A quiet reply side alone is
+// normal: a call's relay answers its keep-alives every 20 s or so, and a muted person sends almost nothing. In
+// 3.23.32-3.23.38 such a flow was forgotten after 10 s and routed again, every 20 s for a whole Teams call.
+func (t *udpTable) lineDead(s *udpSession) bool {
+	c := t.e.config()
+	if s == nil || s.line == nil || c == nil || len(c.Tun.DeadInterfaces) == 0 {
+		return false
+	}
+	iface := s.line.iface
+	if iface == "" {
+		iface = t.e.defaultInterface()
+	}
+	for _, d := range c.Tun.DeadInterfaces {
+		if d == iface {
+			return true
+		}
+	}
+	return false
 }
 
 // dropSession closes a line's socket for one client, so the next packet opens a fresh one. Used when sends on it
