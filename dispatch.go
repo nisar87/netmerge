@@ -182,7 +182,7 @@ func dispatchTick() {
 	callActive := false
 	if !s.NoCallProtect {
 		for _, a := range snap.Apps {
-			if isCallApp(a.Process) && a.Down+a.Up > 20e3 {
+			if isCallApp(a.Process) && a.Down+a.Up > callMinRate {
 				callActive = true
 			}
 		}

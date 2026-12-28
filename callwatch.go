@@ -34,7 +34,7 @@ const (
 	minJumps     = 2                // jumps in the window that make a line unsteady
 	minChecks    = 4                // checks needed in the window to judge a line at all
 	callQuiet    = 60 * time.Second // a call app this long without traffic: the call is over
-	callMinRate  = 20e3             // bytes/s in and out that show a call is running (dispatch.go uses the same)
+	callMinRate  = 6e3              // bytes/s in and out that show a call is running: an audio-only Teams call is about 10 kB/s
 )
 
 type tsample struct {

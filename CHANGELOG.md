@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.23.39
+
+- **Calls are no longer set up again every 20 seconds.** Since 3.23.32, a call's connection that got no reply for 10 seconds was treated as lost and routed again, to move calls off a line whose internet had died. But a call's relay often answers only every 20 seconds or so, and a muted person sends almost nothing, so during a whole Teams call its connections were set up again every 20 seconds, with a short wait each time. Now this happens only when NetMerge has found the line without internet, or after a full minute without any reply.
+- **Audio-only calls count as calls.** NetMerge treated a call app as in a call only above about 160 kbit/s, which is a video call. An audio call (about 80 kbit/s) was missed, so NetMerge did not keep other traffic away from the call's line. It now counts from about 50 kbit/s.
+
 ## 3.23.38
 
 - **The line for calls no longer flips back and forth.** 3.23.37 judged each line by its last check alone, and one check's response time swings by tens of milliseconds, so between calls the line for calls switched between LAN and Wi-Fi every 10 seconds. It now uses the average of the recent checks, and a line has to stay clearly better for 30 seconds before calls move to it. Calls already running were not affected, but a new call could start on either line.

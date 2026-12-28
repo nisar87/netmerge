@@ -119,9 +119,29 @@ func TestAFlowWhoseRepliesStoppedIsForgotten(t *testing.T) {
 	if !keep() {
 		t.Fatal("forgotten after 3 s of quiet")
 	}
+	// 11 s without a reply on a line that works: a relay's keep-alive answers come every 20 s or so, a muted person
+	// sends almost nothing; the flow stays (in 3.23.32-3.23.38 it was routed again every 20 s for a whole call)
+	sess.line = &Line{name: "LINK1", iface: "Ethernet"}
+	e.cfg = &Config{}
 	f.lastIn.Store(time.Now().Add(-11 * time.Second).UnixNano())
 	u.write(f, []byte("x"))
+	if !keep() {
+		t.Fatal("a quiet reply side on a working line is normal")
+	}
+	// the same on a line NetMerge found without internet: routed again
+	e.cfg = &Config{Tun: TunConfig{DeadInterfaces: []string{"Ethernet"}}}
+	u.write(f, []byte("x"))
 	if keep() {
-		t.Fatal("a flow with no replies for 11 s while sending must be routed again")
+		t.Fatal("a flow with no replies for 11 s on a dead line must be routed again")
+	}
+	// on a line not (yet) found dead, after a minute without any reply
+	e.cfg = &Config{}
+	u.mu.Lock()
+	u.flows[f.key] = f
+	u.mu.Unlock()
+	f.lastIn.Store(time.Now().Add(-61 * time.Second).UnixNano())
+	u.write(f, []byte("x"))
+	if keep() {
+		t.Fatal("a minute without any reply: routed again")
 	}
 }
