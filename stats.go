@@ -82,7 +82,7 @@ type Snapshot struct {
 	Devices   []DeviceStat      `json:"devices"` // other devices using proxy sharing
 	Smart     bool              `json:"smart"`   // the smart dispatcher is steering new connections
 	Activity  []ActivityEvent   `json:"activity"`
-	SameISP   []string          `json:"sameIsp"` // labels of lines that show the same public address (probably one provider)
+	SameISP   []string          `json:"sameIsp"`              // labels of lines that show the same public address (probably one provider)
 	Call      *CallAdvice       `json:"callAdvice,omitempty"` // a call held on an unsteady line by your own rule (callwatch.go)
 }
 
