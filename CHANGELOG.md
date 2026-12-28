@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.23.35
+
+- **No false error when changing lines while merging is off.** Switching a line off in the settings while merging was stopped made NetMerge try to move open connections through the stopped merger and note a failure in its log. With merging off there is nothing to move, so it no longer tries.
+
 ## 3.23.34
 
 - **Speeds keep updating on a busy PC.** Once a second NetMerge reads how much each line has carried. It asked Windows for every network interface on the PC, often 50 or more (including hidden ones for VPNs, Bluetooth and virtual machines), and when the PC was very busy that one question could take from 2 to 17 seconds. Meanwhile the speeds on screen stood still. NetMerge now asks only about the lines it uses.
