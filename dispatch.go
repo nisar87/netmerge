@@ -818,7 +818,13 @@ func chooseCallLink(set []*dispLink, callActive bool, s Settings) string {
 		q := qualityOf(qual[d.name])
 		qualMu.Unlock()
 		_, jumps, _ := steadiness(d.name, now)
-		scores[i] = callScore(delays[i], q, jumps, d.kind, slow[i])
+		// the average of the last checks, not the last one alone: one check's time swings by tens of ms, and the
+		// call line flipped between LAN and Wi-Fi every 10 s on the owner's PC (3.23.37)
+		ms := delays[i]
+		if q.Avg > 0 {
+			ms = q.Avg
+		}
+		scores[i] = callScore(ms, q, jumps, d.kind, slow[i])
 		if best < 0 || scores[i] < scores[best] {
 			best = i
 		}
@@ -831,6 +837,11 @@ func chooseCallLink(set []*dispLink, callActive bool, s Settings) string {
 	}
 	due := cur >= 0 && callActive && callMoveDue(set[cur].name, set[best].name, now)
 	pick, moveCall := pickCallLine(scores, cur, best, callActive, due)
+	if pick >= 0 && !moveCall && cur >= 0 && !callSettled(set[pick].proxy, now) {
+		pick = -1
+	} else if pick < 0 || moveCall || cur < 0 {
+		callCand = ""
+	}
 	if pick < 0 || set[pick].proxy == dispCall {
 		return dispCall
 	}
@@ -877,12 +888,26 @@ func pickCallLine(scores []float64, cur, best int, callActive, moveDue bool) (pi
 }
 
 const (
-	callMargin    = 20              // score points a line must be better by before calls move to it between calls
+	callMargin    = 30              // score points a line must be better by before calls move to it between calls
 	wifiCallPenal = 30              // Wi-Fi's handicap for calls: losses its checks do not see
 	callMoveGap   = 5 * time.Minute // a running call is moved at most this often
 )
 
-var lastCallMove time.Time
+var (
+	lastCallMove  time.Time
+	callCand      string    // a line found better for calls between calls
+	callCandSince time.Time // since when
+)
+
+const callSettle = 30 * time.Second
+
+// callSettled: between calls, a line found better must stay the better one for 30 s before calls go there
+func callSettled(proxy string, now time.Time) bool {
+	if proxy != callCand {
+		callCand, callCandSince = proxy, now
+	}
+	return now.Sub(callCandSince) >= callSettle
+}
 
 // callScore: lower is steadier
 func callScore(delayMs int, q Quality, jumps int, kind string, slow bool) float64 {

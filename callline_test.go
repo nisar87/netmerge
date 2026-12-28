@@ -63,3 +63,24 @@ func TestARunningCallMovesOnlyOffALineThatKeepsStalling(t *testing.T) {
 		t.Fatal("the other line stalled too: moving would not help")
 	}
 }
+
+func TestTheCallLineDoesNotFlipOnOneCheck(t *testing.T) {
+	callCand = ""
+	now := time.Now()
+	if callSettled("LINK1", now) {
+		t.Fatal("better just now: not yet")
+	}
+	if callSettled("LINK1", now.Add(20*time.Second)) {
+		t.Fatal("20 s: not yet")
+	}
+	if callSettled("LINK2", now.Add(25*time.Second)) {
+		t.Fatal("the other line is better now: the wait starts again")
+	}
+	if !callSettled("LINK2", now.Add(56*time.Second)) {
+		t.Fatal("better for 31 s: calls go there")
+	}
+	// a single check's swing no longer moves the score: the average of the last checks is used
+	if callScore(80, Quality{Avg: 80, Jitter: 37}, 0, "ethernet", false) >= callScore(95, Quality{Avg: 95, Jitter: 23}, 0, "wifi", false) {
+		t.Fatal("LAN should stay ahead")
+	}
+}
