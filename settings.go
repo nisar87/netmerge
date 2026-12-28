@@ -45,6 +45,7 @@ type Settings struct {
 	QuotaAction    string            `json:"quotaAction"`           // "warn" | "leave" (leave the connection out of the merge)
 	SetupDone      bool              `json:"setupDone"`             // the first-run guide was finished or skipped
 	NoCallProtect  bool              `json:"noCallProtect"`         // true = do not keep call apps (Teams, Zoom...) on one steady line
+	CallKeep       []string          `json:"callKeep,omitempty"`    // "process>target" rules you chose to keep when a call was unsteady (callwatch.go)
 	NoUpdateCheck  bool              `json:"noUpdateCheck"`         // true = do not look for new versions by itself
 	NoAutoInstall  bool              `json:"noAutoInstall"`         // true = a new version installs only when Update is clicked
 	Preset         string            `json:"preset"`                // active preset id ("" = your own settings)

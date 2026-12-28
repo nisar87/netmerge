@@ -16,7 +16,34 @@ function renderStatus(sn, run){
   setHTML($('#statusLine'), `<span class="ov-pill ${tone}"><span class="dot ${st[0]}"></span>${!run ? 'Merging off' : NM.isOffline(sn, run) ? 'Offline' : tone === 'good' ? 'Working' : tone === 'bad' ? 'Problem' : tone === 'warn' ? 'Needs attention' : 'Merging on'}</span><div><h2 id="ovStatusTitle">${esc(st[1])}</h2><p class="hint2">${esc(st[2])}</p></div>`);
 }
 
+// A call held on an unsteady line by your own rule (callwatch.go): only you can change your rule, so you choose.
+let callAnswering = false;
+function renderCallAdvice(sn){
+  const box = $('#callAdvice'), a = sn.callAdvice;
+  if (!a) { box.hidden = true; box.dataset.key = ''; return; }
+  const key = a.process + '>' + a.target;
+  box.hidden = false;
+  if (box.dataset.key === key) return; // keep the buttons (and focus) while it is shown
+  box.dataset.key = key;
+  const worst = a.worst ? `up to ${(a.worst/1000).toFixed(a.worst >= 1000 ? 1 : 2)} s` : 'no answer at all';
+  setHTML(box, `<div class="ca-text"><h3>${esc(a.app)} is on an unsteady line</h3>
+    <p>Your rule keeps ${esc(a.app)} on <b>${esc(a.fromLabel)}</b>, whose response time jumped ${a.jumps} times in the last minute and a half (${worst}). That is what makes a call break up. <b>${esc(a.toLabel)}</b> has been steady.</p>
+    <p class="hint2">Let NetMerge choose removes your rule: NetMerge then keeps ${esc(a.app)} on the steadiest line (${esc(a.toLabel)} now). The call may freeze for a moment while it moves.</p></div>
+    <div class="ca-actions"><button class="btn primary" data-ca="auto">Let NetMerge choose</button><button class="btn" data-ca="keep">Keep ${esc(a.fromLabel)}</button></div>`);
+  box.querySelectorAll('[data-ca]').forEach(b => b.onclick = async () => {
+    if (callAnswering) return;
+    callAnswering = true; box.querySelectorAll('button').forEach(x => x.disabled = true);
+    try {
+      await api('calladvice', {answer: b.dataset.ca});
+      box.hidden = true;
+      toast(b.dataset.ca === 'auto' ? `${a.app} now uses the steadiest line` : `Kept: ${a.app} stays on ${a.fromLabel}. NetMerge will not ask about this rule again`);
+    } catch(e) { toast(e.message || 'Could not change the rule', true); box.querySelectorAll('button').forEach(x => x.disabled = false); }
+    finally { callAnswering = false; }
+  });
+}
+
 function renderOverview(sn, run){
+  renderCallAdvice(sn);
   renderStatus(sn, run);
   renderActivity(sn);
   const links = sn.links || [];

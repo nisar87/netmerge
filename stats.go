@@ -83,6 +83,7 @@ type Snapshot struct {
 	Smart     bool              `json:"smart"`   // the smart dispatcher is steering new connections
 	Activity  []ActivityEvent   `json:"activity"`
 	SameISP   []string          `json:"sameIsp"` // labels of lines that show the same public address (probably one provider)
+	Call      *CallAdvice       `json:"callAdvice,omitempty"` // a call held on an unsteady line by your own rule (callwatch.go)
 }
 
 type linkTrack struct {
@@ -614,6 +615,7 @@ func sample(slow bool) {
 		Total: append([]float64(nil), totalHist...)}
 	_, snap.Smart = dispatchSlotsOf("")
 	snap.SameISP = sameProviderLines(links)
+	snap.Call = watchCalls(now, getSettings(), links, appList)
 	noteSameProvider(snap.SameISP)
 	snap.Activity = recentActivity(8)
 	for _, dv := range devs {

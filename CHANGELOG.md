@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.23.36
+
+- **NetMerge tells you when your own rule keeps a call on an unsteady line.** NetMerge keeps call apps (Teams, Zoom, WhatsApp and others) on your steadiest line by itself. A rule of yours for such an app, such as "Teams: only Wi-Fi", comes first, so NetMerge kept the call there even while that line's response time jumped to over a second and Teams said your network was weak, although your other line was steady. Now, during a call, when the rule's line has stalled at least twice in a minute and a half and another line has not stalled at all, NetMerge shows a pop-up near the clock and a message on Overview with two buttons: **Let NetMerge choose** removes your rule, so NetMerge keeps the app on the steadiest line from then on; **Keep** keeps your rule, and NetMerge does not ask about it again. It asks at most once per call, and says nothing while NetMerge chooses the line itself.
+- **The Apps page says when a rule turns call protection off.** Under a rule that puts a call app on one line, a note now explains that NetMerge keeps calls on that line even when it is unsteady.
+- **Clicking a pop-up near the clock opens NetMerge's window.**
+
 ## 3.23.35
 
 - **No false error when changing lines while merging is off.** Switching a line off in the settings while merging was stopped made NetMerge try to move open connections through the stopped merger and note a failure in its log. With merging off there is nothing to move, so it no longer tries.
