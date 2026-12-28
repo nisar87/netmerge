@@ -34,10 +34,11 @@ More pages (connections, speed test, apps, sharing, settings, narrow window) are
 - **Wi-Fi network name.** Each Wi-Fi card on Overview shows the name of the network it is on. On Windows 11 24H2 and later, Windows only gives this name to apps that may use location (Settings › Privacy & security › Location, "Let desktop apps access your location"); with that off, the card simply leaves the name out.
 - **Diagnostics export.** One click saves the logs, settings (without passwords) and a summary.
 - **Quality score, activity log and 24-hour graph.** See how steady each line is and what NetMerge changed.
-- **Calls protection.** Meeting apps use one steady line; with Smart balancing, new downloads go mostly to the other lines during a call.
+- **Calls protection.** Meeting apps (Teams, Zoom, WhatsApp and others) use the steadiest line; with Smart balancing, new downloads go mostly to the other lines during a call. If a rule of yours keeps a call app on one line while that line stalls during a call and another line is steady, NetMerge tells you once (a pop-up near the clock and a message on Overview) and lets you choose: let NetMerge pick the line, or keep your rule.
 - **Presets and schedule.** Gaming, work, travel and more in one click, with your own presets and a time schedule.
 - **Backup and restore** of settings, plus a first-run guide.
-- **Health checks.** A line without internet is left out until it works again.
+- **Health checks.** A line without internet is left out until it works again, and rejoins once it has answered three checks in a row. When none of your lines reaches the internet, Overview says "You're offline"; a line behind a hotel or café sign-in page says it needs a sign-in. While the line Windows uses by default is down, website names are looked up through a line that works.
+- **Outage history.** **Activity › Outages** lists every time a line lost its internet or was unplugged in the last 30 days, how long it lasted, and each line's downtime and share of the week it was up. Overview shows "No internet for 1 h 16 min" on a line that is down, and the Connections page shows each line's reliability.
 - **A speed test made for merged lines** (see [Measuring the merged speed](#measuring-the-merged-speed)).
 - **Tray icon, start with Windows, update notifications.**
 - **Problems found without asking you for logs.** Short diagnostics reports, with nothing about the sites you visit (see [Diagnostics](#diagnostics); you can turn them off).
@@ -52,7 +53,7 @@ Changing the traffic mode (combine fastest, steady, one line only) does not clos
 
 ### An honest limit
 
-One single connection (one download stream) can only use one line. A download manager that fetches a file in pieces over several connections gets around this. The gain comes from many connections at once, which is what browsers, download managers and most apps do. A single-stream speed test will show one line's speed (see the next section).
+One single connection (one download stream) can only use one line, and an ordinary browser download is one connection. A download manager that fetches a file in pieces over several connections gets around this. The gain comes from many connections at once, which is what browsers, download managers and most apps do. A single-stream speed test will show one line's speed (see the next section).
 
 ### Measuring the merged speed
 
