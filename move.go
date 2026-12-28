@@ -111,7 +111,12 @@ func moveAfterChange(old, now Settings, started time.Time) {
 }
 
 // closeOpen closes the open connections of the given apps and of the given lines.
+// With merging off there is no engine and nothing open through it: apps already use the network directly. A
+// settings change then (a line switched off while stopped) used to log a refused connection as a problem.
 func closeOpen(now Settings, procs, lines map[string]bool, started time.Time, reason string) {
+	if running, _, _, _ := engine.Status(); !running {
+		return
+	}
 	b, code, err := apiReq("GET", "/connections", nil)
 	if err != nil || code != 200 {
 		logErr("list the open connections to move them", err)

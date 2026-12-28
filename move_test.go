@@ -3,6 +3,7 @@ package main
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestMoveTargets(t *testing.T) {
@@ -48,5 +49,21 @@ func TestCleanAppName(t *testing.T) {
 	}
 	if got := cleanAppName(strings.Repeat("x", 80), "a.exe"); len([]rune(got)) != 48 {
 		t.Errorf("long names are cut: %q", got)
+	}
+}
+
+// A line switched off while merging is stopped: nothing to move, and no problem in the log.
+func TestMoveAfterChangeWhileStopped(t *testing.T) {
+	read := withTempLog(t)
+	engine.mu.Lock()
+	wasRunning := engine.running
+	engine.running = false
+	engine.mu.Unlock()
+	defer func() { engine.mu.Lock(); engine.running = wasRunning; engine.mu.Unlock() }()
+	old := Settings{Links: []Link{{Name: "Ethernet", Enabled: true}, {Name: "Wi-Fi", Enabled: true}}}
+	now := Settings{Links: []Link{{Name: "Ethernet", Enabled: false}, {Name: "Wi-Fi", Enabled: true}}}
+	moveAfterChange(old, now, time.Now())
+	if log := read(); strings.Contains(log, "problem:") {
+		t.Errorf("stopped engine should not be asked: %s", log)
 	}
 }
