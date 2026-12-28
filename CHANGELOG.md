@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.23.38
+
+- **The line for calls no longer flips back and forth.** 3.23.37 judged each line by its last check alone, and one check's response time swings by tens of milliseconds, so between calls the line for calls switched between LAN and Wi-Fi every 10 seconds. It now uses the average of the recent checks, and a line has to stay clearly better for 30 seconds before calls move to it. Calls already running were not affected, but a new call could start on either line.
+
 ## 3.23.37
 
 - **Calls stay on the steadiest line, and prefer the wired one.** NetMerge picks one line for call apps (Teams, Zoom, WhatsApp and others). It moved calls to another line only when that line was twice as good, which almost never happens, so after a restart that happened to pick Wi-Fi on a calm minute, calls stayed on Wi-Fi even when it stalled. Now, between calls, NetMerge moves calls to the steadiest line as soon as it is clearly better. A line that stalled in the last minute and a half counts heavily against it, and Wi-Fi gets a small handicap, because a Wi-Fi adapter can lose call packets that NetMerge's checks do not see.
