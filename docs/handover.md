@@ -1,109 +1,124 @@
 # Handover: NetMerge for Windows
 
-Written 2026-11-11 for the next person or session working on NetMerge, last updated 2026-11-13 (version 3.18.0). Read this first, then
-`README.md` and the top of `CHANGELOG.md`. Facts here were true on that date; check the code when in doubt.
+Last updated 2026-12-28 (version 3.23.36). Read this first, then `README.md` and the top of `CHANGELOG.md`. Facts
+here were true on that date; check the code when in doubt.
 
 ## 1. The owner and how to work with him
 
-- The owner (Nisar) wants a very stable product and expects the engineer to decide and act, not to ask at every step:
-  "do what you think is right". Ask only before something hard to undo.
-- Be honest about what is verified and what is not. Say "tested on your PC", "tested in CI only" or "not tested".
-- Plain words, no jargon. Short answers. He is not always at the PC.
-- He gave full access to his PC for testing (see section 5) and does not mind test installs there.
-- Every change goes through a branch and a pull request; CI must pass; then merge to main; then a release.
+- The owner (Nisar, Pakistan, UTC+5) wants a very stable product and expects the engineer to decide and act, not to
+  ask at every step. Ask only before something hard to undo, or when two good choices really differ.
+- Be honest about what is verified: say "tested on your PC", "tested in CI only" or "not tested". He checks.
+- Plain words, short answers, no jargon. He is often away from the PC and reads on his phone.
+- He likes being told when an idea of his is not a good one, with the reason ("you can always contradict me").
+- Never use his real public IP address in examples or docs. Use 203.0.113.x and 198.51.100.x.
+- Every change: a branch, a pull request, CI green, squash-merge to main, then a release. Force-push is not allowed.
+  He has agreed that releases go out as soon as CI passes.
+- Other threads own **Pullwell** (`nisar87/pullwell`) and the **Android app** (`nisar87/netmerge-android`): do not change
+  them. Other threads also release NetMerge itself; always branch from the latest `origin/main` and check `VERSION`
+  there before choosing the next number.
 
 ## 2. What NetMerge is
 
 A single Windows program (Go, standard library only, MIT licence) that merges several internet connections (cable,
-Wi-Fi, USB phone tethering) into one, for the whole PC. Its own network engine (`engine/`, built into the same program) captures the PC's traffic and sends each
-**new connection** out on one of the lines. One single connection never gets faster than its line; many connections
-(downloads in pieces, browsers, updates) do.
+Wi-Fi, USB phone tethering) into one for the whole PC. Its own network engine (`engine/`, built into the same
+`NetMerge.exe`, started as `NetMerge.exe -engine`) captures the PC's traffic through a Wintun virtual adapter
+(198.18.0.1) and sends each **new connection** out on one of the lines. One connection never gets faster than its
+line; many connections (download managers, browsers, updates) do. An ordinary browser download is one connection.
 
-Not part of NetMerge any more:
-- The download manager is now a separate program, **Pullwell** (`nisar87/pullwell`), built in another thread.
-  NetMerge keeps only a note in Settings and `/api/legacy-downloads` (saves an old download list for Pullwell).
-- An **Android** version is being explored in `nisar87/netmerge-android` (another thread). Code is copied, never shared.
-
-## 3. Code map (repository root)
+## 3. Code map
 
 | File | What it does |
 | --- | --- |
-| `main.go` | Start-up, single instance (port 9196), admin relaunch, tray, crash log |
-| `engine.go` | Starts/stops the engine (`NetMerge.exe -engine -d config`), re-attaches to a running one, restarts it after crashes |
-| `engine_procs.go`, `procs_*.go` | Closes only NetMerge's own engine processes (`data/engine.pid` + program path); the engine is asked to stop via `POST /quit`. Removes the `core` folder of versions before 3.18 |
-| `engine/` | The network engine, a separate Go module (standard library only). See `engine/README.md` |
-| `engine_contract_test.go`, `engine_compat_test.go` | What the engine must do for NetMerge, and that every setting NetMerge writes is one the engine reads |
-| `usage_offline.go` | Counts data used while NetMerge was closed (64-bit adapter counters, same Windows boot only) |
-| `config.go` | Writes the engine's settings file: one proxy per line bound to its adapter, TUN, rules, bypass lists |
-| `dispatch.go` | The heart: decides which line new connections use (smooth weighted slots, 8 slots, learned capacities with ~15-minute half-life, "slow" flags, call protection) |
-| `ratecap.go` | Rejects impossible byte-counter readings (USB adapter counters restart; 32-bit wrap) and readings across a long gap (sleep) |
-| `stats.go` | Samples adapter counters every second; per-line speed, usage, status shown in the window |
-| `health.go` | Probes each line every 10 s; dead after 4 failures; captive portal detection |
-| `usage.go` | Daily usage per line, data allowances (quota) with "leave" action; correction tool |
-| `adapters.go`, `sys_windows.go` | Windows adapters, routes, shell, updater script, shortcuts, power |
-| `api.go` | Local web API for the window. **Anything that changes state must be POST with header `X-NetMerge: 1`** (`action()` wrapper); GET is read-only. Fixed in 3.11.24 after a security audit. |
-| `update.go` | Self-update from GitHub releases (`appVersion` here must match `VERSION`) |
-| `speedtest.go`, `blocking.go`, `dns.go`, `share.go`, `preset.go`, `backup.go`, `history.go` | Speed test, ad blocking, DNS, sharing to other devices, presets, backup, history |
-| `eventlog.go`, `report.go`, `diagnostics/` | The log beyond plain lines (problems with their place in the code, counts once a minute, how the last run ended, crash files) and the diagnostics reports sent to Firestore project `netmerge-windows`; `diagnostics/read.sh` reads them (see `diagnostics/README.md`) |
-| `ui/` | The window (HTML/CSS/JS served by the program). 3.20.0 look: `styles/tokens.css` (Aurora palette, light and dark), `styles/aurora.css` (glass, light, controls, motion modes, loaded last), `features/quantum-flow.js` (the canvas animation on the Overview; presentation only) |
-| `frontend/` | Tests for the window: a fixture server that imitates the API + Playwright browser tests; `scripts/perf.mjs` measures the window's own cost (frames, main-thread work, memory) |
+| `main.go`, `launch.go` | Start-up, single instance (port 9196), administrator relaunch, tray, crash log |
+| `engine.go`, `engine_procs.go`, `procs_*.go` | Start/stop/restart the engine; only NetMerge's own engine processes are closed |
+| `engine/` | The network engine (own Go module, standard library only). `outbound.go` dialing and groups (round-robin, rendezvous hashing for sites kept on one line, `siteOf`), `tun*.go` capture and NAT, `udp.go`, `dns.go`, `sniff.go`, `rules.go`. See `engine/README.md` |
+| `config.go` | Writes the engine's settings: a proxy per line bound to its adapter, AUTO = 8 SLOT selectors, CALL selector, STABLE, rules, `tun.dead-interfaces` |
+| `dispatch.go` | Decides which line new connections use: learned capacity per line (from the engine's own per-line bytes since 3.23.32), slots by spare capacity, slow/dragging lines, call protection, `pinSlots` when one line works |
+| `stats.go` | Samples every second: per-line speed and status, apps, per-connection rates, `noteDragging`, `engineRate`; builds the snapshot the window reads |
+| `health.go`, `netdial.go`, `linediag.go` | Checks each line every 10 s (`nextProbe`): down after 4 failures, back after 3 good checks in a row; sign-in page detection; checks use the line's own DNS when Windows answers with a local address |
+| `outages.go` | Outage history (`data/outages.json`, 30 days), `/api/outages`, the "down for …" brief per line |
+| `callwatch.go` | Tells the owner when his own rule keeps a call app on a line that stalls during a call (`/api/calladvice`) |
+| `quality.go` | Excellent/Good/Fair/Poor from the last 30 checks; feeds `callwatch.go` |
+| `usage.go`, `usage_offline.go`, `counters*.go`, `ratecap.go` | Data used per line and day, allowances; data used while NetMerge was closed or the PC slept; rejects impossible counter readings |
+| `move.go` | Closes an app's open connections after its line changes, so they reopen on the new line |
+| `update.go`, `autoupdate.go` | Self-update from GitHub releases (`appVersion` must equal `VERSION`); installs by itself at a quiet moment |
+| `sys_windows.go`, `sys_tray_windows.go`, `windowmatch.go` | Window (Edge/Chrome `--app`), tray icon and pop-ups; only NetMerge's own window is brought forward |
+| `api.go` | Local web API. **Anything that changes state is POST with header `X-NetMerge: 1`**; GET is read-only |
+| `share.go`, `blocking.go`, `dns.go`, `speedtest.go`, `preset.go`, `backup.go`, `history.go` | Sharing to phones, ad blocking, DNS, speed test, presets, backup, 24-hour history |
+| `eventlog.go`, `report.go`, `diagnostics/` | Log, counts per minute, crash files, diagnostics reports to Firestore `netmerge-windows` |
+| `ui/` | The window (vanilla JS). `app/controller.js` (Overview cards, Connections), `app/navigation.js` (routes and tabs), `features/*.js` (one file per page), `styles/` |
+| `frontend/` | Tests for the window: a fixture server imitating the API (`tests/fixtures`) and Playwright tests (`tests/e2e`, 126 tests) |
 
 ## 4. Build, test, release
 
-- Local: `go vet ./... && go test ./...` (also `GOOS=windows go vet ./...`). The window: `cd frontend && npm run
-  test:unit && npm run test:fixtures` (Playwright e2e runs in CI).
-- CI (`.github/workflows/ci.yml`) runs on pull requests: Go tests + Windows build, the window's Playwright suite
-  (99 tests), the engine contract, the own engine's tests incl. a Linux capture test (root), and a **windows-latest**
-  job: process/counter tests and the own engine capturing real traffic through Wintun (`engine/tun_e2e_windows_test.go`).
-- `scripts/get-wintun.py` fetches wintun-0.14.1.zip (zip SHA-256 pinned), puts the DLL in `engine/wintun/amd64/`;
-  the release passes the DLL's SHA-256 (`e5da8447…dafce`) to the engine with `-X netmerge/engine.wintunSHA256=`.
-  This sandbox cannot reach wintun.net or proxy.golang.org; CI can.
-- Release: change `VERSION` **and** `appVersion` in `update.go`, add a `CHANGELOG.md` entry at the top, push to main.
-  `release.yml` builds `NetMerge.exe` + `.sha256` and publishes the release (6-10 minutes). A push without a
-  `VERSION` change does not release.
-- Commit messages and PR descriptions follow the attribution lines the session gives you.
+- Go: `go vet ./... && go test ./...`, `GOOS=windows go vet ./...`, the same inside `engine/`. `gofmt -l .` must be
+  empty (CI fails otherwise).
+- Window: `cd frontend && npm ci`, then `npx playwright test` (browser:
+  `NETMERGE_BROWSER_EXECUTABLE=/opt/pw-browsers/chromium-1243/chrome-linux64/chrome` in the cloud sandbox),
+  `npm run -s audit` (240 page/theme/size cases), `npm run -s test:unit`, `npm run -s test:fixtures`.
+- CI (`.github/workflows/ci.yml`) on every pull request: `test` (Go, gofmt), `engine`, `frontend` (Playwright), and
+  `windows` (Windows runner, the engine capturing real traffic through Wintun).
+- Release: change `VERSION` **and** `appVersion` in `update.go`, add a `CHANGELOG.md` entry at the top (plain words,
+  what the user notices), merge to main. `release.yml` builds `NetMerge.exe` and `NetMerge.exe.sha256` (about 4
+  minutes). A push without a `VERSION` change does not release.
+- Check a release: download both assets via the API (`Accept: application/octet-stream`) and run
+  `sha256sum -c NetMerge.exe.sha256`.
+- This sandbox cannot create, edit or delete GitHub releases (403). The owner deletes releases himself.
 
-## 5. Testing on the owner's real PC
+## 5. Testing on the owner's PC
 
-- The PC: Windows 11, lines = **Ethernet** (Intel, about 100 Mbps cable; the ISP slows it after about 100 MB),
-  **Wi-Fi** (TP-Link USB stick, 130 Mbps link), **Ethernet 6** (Samsung phone, USB tethering, mobile data,
-  plugged in when testing). Gateway 192.168.1.1 for cable and Wi-Fi (different public IPs).
-- A **test copy** of NetMerge runs from `E:\NetMerge\test-3.11.14\` (self-updates to each release). Its window is
-  `http://127.0.0.1:9196`. After a release, update it with `POST /api/update {"action":"check"}` then
-  `{"action":"install"}` (header `X-NetMerge: 1`), then check the version.
-- Tools that worked: the built-in browser pane on the PC (tab on `127.0.0.1:9196`) for the API and the window;
-  `E:\NetMerge` is a connected folder (read/write files). The Windows shell can only be clicked, not typed into.
-  For commands, a small helper (`E:\NetMerge\tools\phone-runner.cmd`, double-click to start) runs `*.ps1` files
-  dropped into `E:\NetMerge\tools\jobs` and writes the output to `jobs\done` (made for the Android tests; it can run
-  any PowerShell test).
-- Good measurements: many connections to neutral servers (e.g. `dl.google.com` Chrome .deb, ranges allowed).
-  Not good: fast.com (few connections, ISP/Netflix limits), Cloudflare `__down` links and cloudflaremirrors.com
-  (ignore ranges, one connection).
+- Windows 11 Pro 25H2, i7-8700K. Lines: **LAN** (`Ethernet`, Intel I219-V, 100 Mbps link) and **Wi-Fi** (TP-Link USB
+  adapter, 130 Mbps link), from different providers; both gateways are 192.168.1.x. Sometimes a phone (`Ethernet 6`).
+- NetMerge runs from `E:\NetMerge\test-3.11.14\` and self-updates. Its window and API: `http://127.0.0.1:9196`.
+- From a cloud session, reach it with the built-in browser pane (`Claude_Browser__preview_start` on
+  `http://127.0.0.1:9196/api/update`, then `javascript_tool` with `fetch`). Useful reads: `/api/state`,
+  `/api/log`, `/api/log?f=engine`, `/api/log?f=rates` (dispatcher and per-connection rates), `/api/outages`,
+  `/api/events`.
+- Install a release on his PC (he agreed): `POST /api/update {"action":"check"}`, then `{"action":"install"}`, wait
+  about a minute, then check `snap.app`.
+- Close the browser pane tab when done.
+- Computer use: the Windows shell can be granted for clicks only; browsers for viewing only. Needed once to click the
+  tray icon (the tray is only reachable with full-screen control).
 
-## 6. Verified on the real PC (so far)
+## 6. Verified on the real PC (latest)
 
-Merging across 3 real lines; a line lost and rejoined (cable pull, USB unplug); self-update; "Show in folder";
-counter restart after replugging a USB adapter (fixed 3.11.17-3.11.19); false usage across sleep (fixed 3.11.24);
-"too slow" label after replug (fixed 3.11.23); GET requests from other websites cannot change anything (3.11.24);
-the download manager removal (3.13.0); the window refreshes itself after an update (3.13.1, tested in CI; the
-first real update after it will show it on the PC).
+- Outage history recorded a real 2-hour LAN outage (3.23.25); Overview counter and Connections reliability shown.
+- Tray click opens the window (3.23.31, after the fix in `windowmatch.go`).
+- Updates install and restart cleanly through the API (3.23.30–3.23.36).
+- A Teams rule pinning Teams to Wi-Fi made calls report a weak network (Wi-Fi jumped to 1.1–1.6 s, LAN ~80 ms); the
+  rule was removed with his agreement on 2026-12-28, and 3.23.36 now tells him when that happens.
+
+Not yet seen on the real PC: a real LAN outage with 3.23.30+ (rejoin after 3 checks, DNS through the working line,
+`tun.dead-interfaces`), the call-advice pop-up during a real call, and the tray pop-up click.
 
 ## 7. Open items
 
-1. **IPv6 is not merged** (`"ipv6": false` in the engine config). If a line gives the PC IPv6, that traffic bypasses
-   NetMerge. Not the case on the owner's PC; matters for other users. (The engine can capture IPv6; the app does not
-   turn it on yet.)
-2. **Since 3.18.0 the built-in engine is the only engine.** It ran on the owner's PC from 3.17.1 (both lines, a day
-   of use) and is measured on every change by the "Engine benchmark" workflow. Not yet seen on the PC: sleep/wake
-   and unplugging a line with this engine, a 24-hour run.
-3. Not yet done: code signing (SignPath application pending; "Windows protected your PC" warning), a 24-hour run,
-   running as a standard user, a trademark check of the name "NetMerge" (a similar `net-merge` project exists).
+From the network and UI reviews of 2026-12-25 (fixed: items 1–11; see CHANGELOG 3.23.30 and 3.23.32):
 
-4. **Diagnostics (3.19.0).** Reports arrive in Firestore `netmerge-windows`. A daily scheduled task reads them with
-   `diagnostics/read.sh`, fixes what they show and releases at most once a day.
+1. **"Open sign-in page" button** for a line behind a hotel/café sign-in page. Needs private addresses routed out of
+   their own line first (today 10/8, 172.16/12, 192.168/16, 100.64/10 all go to the default line's router,
+   `engine/tun_windows.go updateExcludes`).
+2. **IPv6 bypasses NetMerge** (`"ipv6": false`). Not the case on the owner's PC. Fix: route ::/1 and 8000::/1 into the
+   adapter and refuse IPv6 at once so apps use IPv4, or support it fully.
+3. **One site from two public addresses.** AUTO spreads each connection; only the "kept on one line" list, hostnames
+   with "bank" and call apps stay on one line. Keeping each site on one line for ~10 minutes would help some sites
+   but costs speed. Not planned.
+4. **UI review leftovers:** explain "one download uses one line" on Overview/Apps; name the line and reason when one
+   is "too slow"; an honest "Can't reach NetMerge" state; tidy the first-run guide; tables as cards on narrow screens;
+   per-line settings on the Connections page; group routing settings in one place.
+5. **Engine leftovers:** split TLS ClientHello loses the site name (only with a small hidden `tunMTU`); ping is
+   answered locally; half-closed connections cut after 30 s; msftconnecttest body not checked; UDP resources per
+   flow.
+6. Code signing (SignPath pending; SmartScreen warning), a 24-hour run, running as a standard user.
+7. Microsoft Store: the full product cannot go into the Store (it needs a driver and administrator rights). An email
+   to Microsoft was drafted for the owner; Office/organisation features are deferred until a real customer asks.
 
 ## 8. Lessons
 
-- Anything that counts bytes or learns speeds must reject impossible readings (counters restart and wrap).
-- Test on the real PC before calling something fixed; the logs (`/api/log`, `/api/log?f=engine`) explain most problems.
-- The merging logic (`dispatch.go`) took long to get stable: change it only with a test that shows the problem first.
+- Anything that counts bytes or learns speeds must use the engine's own internet bytes, not adapter counters (they
+  include the home network and retries), and must reject impossible readings.
+- A value that is only refreshed on success goes stale on failure (old response time on a dead line); clear it.
+- Every heuristic that blames a line needs a "never blame every line" rule and a time window, or it punishes the
+  wrong line.
+- Look at the real PC's logs before calling something fixed; `/api/log?f=rates` explains most speed questions.
+- Change `dispatch.go` only with a test that shows the problem first.

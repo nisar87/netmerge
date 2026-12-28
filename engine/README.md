@@ -36,6 +36,14 @@ CI runs the contract against the engine on its own and as NetMerge runs it (`Net
 - **Choosing the line**: the rules in NetMerge's order, then the group NetMerge set; a line that does not connect
   in time (about a second) while another one does is passed over for a few seconds. A website that is down on
   every line blames no line.
+- **Sites kept on one line**: all names of a site (`siteOf`: hbl.com, bank.com.pk, bbc.co.uk) hash to the same line,
+  by rendezvous hashing, so a line leaving or coming back only moves the sites that belong to it.
+- **A dead default line**: NetMerge lists lines without internet in `tun.dead-interfaces`. Direct traffic and the
+  engine's own DNS questions to internet addresses then use a working line, and with the built-in DNS off the virtual
+  adapter gets public DNS servers (1.1.1.1, 8.8.8.8) until the default line is back.
+- **UDP**: a flow that had replies and then gets none for 10 s while the app keeps sending is forgotten, so its next
+  packet is routed again (a call moves off a dead line). A new TCP connection on a port just used by a finished one
+  gets its own NAT entry.
 - **Names and programs**: website names from TLS, HTTP and QUIC; the program of each connection from the system's
   socket tables, looked up while the connection's first bytes are awaited.
 - **Block lists**: kept as 64-bit fingerprints (a 350,000-name list takes about 8 MB and loads in under 0.1 s).
