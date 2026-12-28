@@ -14,6 +14,14 @@ const appLabel = p => (S.snap.appNames || {})[String(p).toLowerCase()] || '';
 const appCell = p => { const n = appLabel(p); return `<span class="app-name">${appAvatar(n || p)}<span class="app-id">${n ? `<b>${esc(n)}</b><small>${esc(p)}</small>` : esc(p)}</span></span>`; };
 // a small coloured initial for each app, always the same colour for the same name
 const appAvatar = name => { let h = 0; for (const ch of String(name)) h = (h*31 + ch.charCodeAt(0)) >>> 0; return `<span class="app-av" style="--c:var(--l${h%5+1})" aria-hidden="true">${esc(String(name).replace(/\.exe$/i,'').slice(0,1).toUpperCase() || '?')}</span>`; };
+// call apps NetMerge keeps on the steadiest line by itself (config.go callApps)
+const CALL_APPS = ['ms-teams.exe','teams.exe','zoom.exe','discord.exe','skype.exe','slack.exe','whatsapp.exe','webex.exe','ciscocollabhost.exe','googlemeet.exe'];
+// A rule that puts a call app on one line turns NetMerge's call protection off for it: say so where the rule is.
+function callRuleNote(r){
+  if (!CALL_APPS.includes(String(r.process).toLowerCase()) || !String(r.target).startsWith('link:') || local.noCallProtect) return '';
+  return `<p class="hint2 rule-note" data-call-note="${esc(r.process)}">NetMerge normally keeps calls on the steadiest line. This rule keeps them on this line even when it is unsteady; NetMerge tells you during a call if another line is clearly steadier.</p>`;
+}
+
 function renderApps(){
   const at = $('#appTarget');
   if (!at.dataset.init || at.dataset.links !== local.links.map(l=>l.name).join('|')){
@@ -25,7 +33,7 @@ function renderApps(){
   const rt = $('#rulesTbl');
   if (!(document.activeElement && rt.contains(document.activeElement))){
     setHTML(rt, '<tr><th>App</th><th>Uses</th><th style="width:44px"></th></tr>' + (local.appRules.length ? local.appRules.map(r => `
-      <tr><td class="proc">${appCell(r.process)}</td><td><select class="sel" data-process="${esc(r.process)}" aria-label="Rule for ${esc(r.process)}">${targetOptions(r.target, false)}</select></td><td><button class="x" data-del="${esc(r.process)}" title="Remove rule" aria-label="Remove rule">✕</button></td></tr>`).join('')
+      <tr><td class="proc">${appCell(r.process)}</td><td><select class="sel" data-process="${esc(r.process)}" aria-label="Rule for ${esc(r.process)}">${targetOptions(r.target, false)}</select>${callRuleNote(r)}</td><td><button class="x" data-del="${esc(r.process)}" title="Remove rule" aria-label="Remove rule">✕</button></td></tr>`).join('')
       : '<tr><td colspan="3" class="empty">No rules yet — apps follow the traffic mode.</td></tr>'));
     // Focus preserves this DOM through polling; resolve the process in the latest rules.
     rt.querySelectorAll('select').forEach(s => s.onchange = () => {

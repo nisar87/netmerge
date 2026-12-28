@@ -3,6 +3,7 @@ package main
 import (
 	"math"
 	"sync"
+	"time"
 )
 
 // Quality of a line from its recent health probes: how many were lost, how much the response time jumps about
@@ -21,6 +22,7 @@ var (
 )
 
 func qualityAdd(name string, ok bool, ms int) {
+	noteSteadiness(name, ok, ms, time.Now())
 	qualMu.Lock()
 	defer qualMu.Unlock()
 	q := append(qual[name], qSample{ok, ms})

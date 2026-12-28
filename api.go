@@ -178,6 +178,31 @@ func routes() http.Handler {
 		writeJSON(w, map[string]bool{"ok": true})
 	}))
 
+	// your answer to "your rule keeps a call on an unsteady line" (callwatch.go)
+	mux.HandleFunc("/api/calladvice", action(func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Answer string `json:"answer"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+			writeErr(w, 400, "bad answer")
+			return
+		}
+		old, ns, err := answerCall(in.Answer)
+		if err != nil {
+			writeErr(w, 409, err.Error())
+			return
+		}
+		if in.Answer == "auto" {
+			applyStart := time.Now()
+			if err := engine.Apply(); err != nil {
+				writeErr(w, 500, err.Error())
+				return
+			}
+			go safely("move connections", func() { moveAfterChange(old, ns, applyStart) })
+		}
+		writeJSON(w, map[string]bool{"ok": true})
+	}))
+
 	registerBlockRoutes(mux)
 	registerUsageRoutes(mux)
 	registerOutageRoutes(mux)

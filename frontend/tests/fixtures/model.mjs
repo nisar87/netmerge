@@ -169,6 +169,14 @@ export function createModel(scenario = 'default') {
           data.state.snap.running = body.on; break;
         case '/api/settings': mergeSettings(body); break;
         case '/api/rescan': break;
+        case '/api/calladvice': {
+          const adv = data.state.snap.callAdvice;
+          if (!adv) fail('there is nothing to answer', 409);
+          if (body.answer === 'auto') settings().appRules = (settings().appRules || []).filter(r => r.process.toLowerCase() !== adv.process.toLowerCase());
+          else if (body.answer === 'keep') (settings().callKeep ||= []).push(`${adv.process.toLowerCase()}>${adv.target}`);
+          else fail('unknown answer');
+          delete data.state.snap.callAdvice; break;
+        }
         case '/api/speedtest':
           speedReads = 2; Object.assign(data.state.test, { running: true, phase: 'Testing fixture connections', progress: 0.5, live: 48 }); break;
         case '/api/applyweights':

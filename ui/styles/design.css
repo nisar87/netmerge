@@ -266,3 +266,11 @@ details.adv>summary::-webkit-details-marker{display:none}
 .rel-row .rel-up{font:600 12px/1 var(--font-mono);color:var(--good);min-width:64px}
 .rel-row .rel-up.low{color:var(--warn)}
 .rel-row span{font-size:12px;color:var(--muted);flex:1;min-width:0}
+/* a call held on an unsteady line by your own rule (overview) */
+.call-advice{display:flex;gap:16px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:14px;padding:16px 18px;border:1px solid color-mix(in srgb,var(--warning) 55%,var(--line));background:color-mix(in srgb,var(--warning) 8%,var(--canvas))}
+.call-advice[hidden]{display:none}
+.call-advice h3{margin:0 0 4px;font-size:15px}
+.call-advice p{margin:0 0 4px;font-size:13px;line-height:1.45}
+.call-advice .ca-text{flex:1 1 420px;min-width:0}
+.call-advice .ca-actions{display:flex;gap:8px;flex-wrap:wrap}
+.rule-note{margin:6px 0 0;font-size:12px;max-width:520px}

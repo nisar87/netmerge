@@ -44,6 +44,8 @@ const (
 	wmLBtnUp  = 0x0202
 	wmRBtnUp  = 0x0205
 
+	ninBalloonUserClick = wmUser + 5 // NIN_BALLOONUSERCLICK: the pop-up was clicked
+
 	wmQueryEndSession  = 0x0011
 	wmEndSession       = 0x0016
 	wmPowerBroadcast   = 0x0218
@@ -201,6 +203,9 @@ func trayProc(hwnd, msg, wp, lp uintptr) uintptr {
 			go safely("tray open", func() { openWindow(trayURL) })
 		case wmRBtnUp:
 			trayMenu(hwnd)
+		case ninBalloonUserClick:
+			// a click on a pop-up opens the window, where the pop-up's matter is shown (a call on an unsteady line)
+			go safely("tray open", func() { openWindow(trayURL) })
 		}
 		return 0
 	case wmTimer:
