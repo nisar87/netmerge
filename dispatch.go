@@ -30,6 +30,7 @@ const dispatchSlots = 8
 
 type dispLink struct {
 	name, proxy    string
+	kind           string // wifi, ethernet, ... (calls prefer a wired line)
 	capRx, capTx   float64
 	seenRx, seenTx bool
 	emaRx, emaTx   float64
@@ -193,6 +194,7 @@ func dispatchTick() {
 			dispLinks[l.Name] = d
 		}
 		d.proxy = l.Proxy
+		d.kind = l.Kind
 		loadCaps(d)
 		if tr, ok := rates[l.Name]; ok {
 			d.emaRx = 0.5*d.emaRx + 0.5*tr.rx
@@ -263,7 +265,7 @@ func dispatchTick() {
 	pen := delayPenalty(set)
 	callName := ""
 	if !s.NoCallProtect {
-		callName = chooseCallLink(set)
+		callName = chooseCallLink(set, callActive, s)
 	}
 
 	// which direction is busy decides which spare capacity counts
@@ -790,59 +792,123 @@ func isCallApp(proc string) bool {
 	return false
 }
 
-// chooseCallLink points CALL at the steadiest line (low delay, no loss, not slow) and keeps it there; it only moves
-// when that line is gone or another one is clearly better for a few seconds in a row, so a running call is not
-// moved around. Returns the proxy name now used.
-func chooseCallLink(set []*dispLink) string {
+// chooseCallLink points CALL (the line call apps use) at the steadiest line and returns the proxy now used.
+//
+// A call is hurt by jumps in response time and by lost packets, not by speed, and a USB Wi-Fi adapter loses call
+// packets that a check every 10 seconds does not see; so a line's score is its response time, its jitter and loss
+// over the last 30 checks, a heavy weight for each check in the last 90 s that was slow (400 ms or more) or failed,
+// and a small handicap for Wi-Fi. Between calls CALL follows the best line (with a margin, so it does not flip). In a
+// call it stays put: moving a call makes it reconnect. Unless its line keeps stalling while another is steady (the
+// same test as callwatch.go): then the call is moved once, its open connections closed so it reconnects there.
+// (Before 3.23.37 CALL moved only to a line twice as good, which never happened: after a restart that picked Wi-Fi
+// on a calm minute, calls stayed on Wi-Fi for good.)
+func chooseCallLink(set []*dispLink, callActive bool, s Settings) string {
+	now := time.Now()
 	slow := slowFlags(set)
-	score := func(i int) float64 {
-		d := set[i]
-		ms := float64(health[d.name].delay)
-		if ms == 0 {
-			ms = 200
-		}
+	statsMu.Lock()
+	delays := make([]int, len(set))
+	for i, d := range set {
+		delays[i] = health[d.name].delay
+	}
+	statsMu.Unlock()
+	scores := make([]float64, len(set))
+	best, cur := -1, -1
+	for i, d := range set {
 		qualMu.Lock()
 		q := qualityOf(qual[d.name])
 		qualMu.Unlock()
-		v := ms + q.Loss*20 + float64(q.Jitter)
-		if slow[i] {
-			v += 1000
-		}
-		return v
-	}
-	best, cur := -1, -1
-	statsMu.Lock()
-	for i, d := range set {
-		if best < 0 || score(i) < score(best) {
+		_, jumps, _ := steadiness(d.name, now)
+		scores[i] = callScore(delays[i], q, jumps, d.kind, slow[i])
+		if best < 0 || scores[i] < scores[best] {
 			best = i
 		}
 		if d.proxy == dispCall {
 			cur = i
 		}
 	}
-	statsMu.Unlock()
 	if best < 0 {
 		return ""
 	}
-	target := set[best].proxy
-	if cur >= 0 && target != dispCall {
-		if statsScore := func() bool { statsMu.Lock(); defer statsMu.Unlock(); return score(best) < 0.5*score(cur) }(); statsScore {
-			callBetter++
-		} else {
-			callBetter = 0
-		}
-		if callBetter < 4 {
-			target = dispCall
-		}
+	due := cur >= 0 && callActive && callMoveDue(set[cur].name, set[best].name, now)
+	pick, moveCall := pickCallLine(scores, cur, best, callActive, due)
+	if pick < 0 || set[pick].proxy == dispCall {
+		return dispCall
 	}
-	if target != dispCall {
-		if _, code, err := apiReq("PUT", "/proxies/CALL", map[string]string{"name": target}); err == nil && (code == 204 || code == 200) {
-			dispCall, callBetter = target, 0
-		} else {
-			return dispCall
+	target := set[pick].proxy
+	if _, code, err := apiReq("PUT", "/proxies/CALL", map[string]string{"name": target}); err != nil || (code != 204 && code != 200) {
+		return dispCall
+	}
+	from := ""
+	if cur >= 0 {
+		from = set[cur].name
+	}
+	dispCall = target
+	if moveCall {
+		lastCallMove = now
+		logf("call: %s keeps stalling during a call and %s is steady: calls move to %s (they reconnect once)", from, set[best].name, set[best].name)
+		procs := map[string]bool{}
+		for _, p := range callApps {
+			if ruleFor(s, p) == nil {
+				procs[strings.ToLower(p)] = true
+			}
 		}
+		go safely("move call", func() { closeOpen(s, procs, nil, now, "a steadier line for calls") })
+	} else if from != "" && from != set[best].name {
+		logf("calls now use %s (steadier than %s)", set[best].name, from)
 	}
 	return dispCall
+}
+
+// pickCallLine decides where calls go: the index of the line, or -1 to stay; move = a running call must be moved
+// (its connections closed so it reconnects on the new line).
+func pickCallLine(scores []float64, cur, best int, callActive, moveDue bool) (pick int, move bool) {
+	switch {
+	case cur < 0:
+		return best, false // no line chosen yet, or its line is gone
+	case callActive:
+		if moveDue {
+			return best, true
+		}
+		return -1, false // a running call stays where it is
+	case scores[best] > scores[cur]-callMargin:
+		return -1, false // between calls, but not clearly better: no flip-flopping
+	}
+	return best, false
+}
+
+const (
+	callMargin    = 20              // score points a line must be better by before calls move to it between calls
+	wifiCallPenal = 30              // Wi-Fi's handicap for calls: losses its checks do not see
+	callMoveGap   = 5 * time.Minute // a running call is moved at most this often
+)
+
+var lastCallMove time.Time
+
+// callScore: lower is steadier
+func callScore(delayMs int, q Quality, jumps int, kind string, slow bool) float64 {
+	ms := float64(delayMs)
+	if ms == 0 {
+		ms = 200
+	}
+	v := ms + q.Loss*20 + float64(q.Jitter) + 150*float64(jumps)
+	if strings.EqualFold(kind, "wifi") {
+		v += wifiCallPenal
+	}
+	if slow {
+		v += 1000
+	}
+	return v
+}
+
+// callMoveDue: during a call, its line keeps stalling (2 or more slow or failed checks in 90 s) while the other has
+// not stalled at all, and no call was moved in the last 5 minutes
+func callMoveDue(cur, best string, now time.Time) bool {
+	if cur == best || now.Sub(lastCallMove) < callMoveGap {
+		return false
+	}
+	c, j, _ := steadiness(cur, now)
+	bc, bj, _ := steadiness(best, now)
+	return c >= minChecks && j >= minJumps && bc >= minChecks && bj == 0
 }
 
 // verifySlots asks the engine what each slot really points at. If it differs from what NetMerge set (the engine
