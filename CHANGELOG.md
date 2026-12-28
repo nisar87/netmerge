@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.23.37
+
+- **Calls stay on the steadiest line, and prefer the wired one.** NetMerge picks one line for call apps (Teams, Zoom, WhatsApp and others). It moved calls to another line only when that line was twice as good, which almost never happens, so after a restart that happened to pick Wi-Fi on a calm minute, calls stayed on Wi-Fi even when it stalled. Now, between calls, NetMerge moves calls to the steadiest line as soon as it is clearly better. A line that stalled in the last minute and a half counts heavily against it, and Wi-Fi gets a small handicap, because a Wi-Fi adapter can lose call packets that NetMerge's checks do not see.
+- **A call on a line that keeps stalling moves to a steady one.** During a call, NetMerge keeps the call where it is, because moving makes it reconnect. But when the call's line stalls at least twice in a minute and a half while the other line has not stalled at all, NetMerge moves the call: it freezes for a moment and reconnects on the steady line. This happens at most once every 5 minutes.
+
 ## 3.23.36
 
 - **NetMerge tells you when your own rule keeps a call on an unsteady line.** NetMerge keeps call apps (Teams, Zoom, WhatsApp and others) on your steadiest line by itself. A rule of yours for such an app, such as "Teams: only Wi-Fi", comes first, so NetMerge kept the call there even while that line's response time jumped to over a second and Teams said your network was weak, although your other line was steady. Now, during a call, when the rule's line has stalled at least twice in a minute and a half and another line has not stalled at all, NetMerge shows a pop-up near the clock and a message on Overview with two buttons: **Let NetMerge choose** removes your rule, so NetMerge keeps the app on the steadiest line from then on; **Keep** keeps your rule, and NetMerge does not ask about it again. It asks at most once per call, and says nothing while NetMerge chooses the line itself.
