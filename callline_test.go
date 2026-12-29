@@ -76,11 +76,27 @@ func TestTheCallLineDoesNotFlipOnOneCheck(t *testing.T) {
 	if callSettled("LINK2", now.Add(25*time.Second)) {
 		t.Fatal("the other line is better now: the wait starts again")
 	}
-	if !callSettled("LINK2", now.Add(56*time.Second)) {
-		t.Fatal("better for 31 s: calls go there")
+	if callSettled("LINK2", now.Add(25*time.Second+steadyWindow)) {
+		t.Fatal("better only while the other line's one stall counted against it: stay")
+	}
+	if !callSettled("LINK2", now.Add(26*time.Second+callSettle)) {
+		t.Fatal("better for longer than one stall counts: calls go there")
 	}
 	// a single check's swing no longer moves the score: the average of the last checks is used
 	if callScore(80, Quality{Avg: 80, Jitter: 37}, 0, "ethernet", false) >= callScore(95, Quality{Avg: 95, Jitter: 23}, 0, "wifi", false) {
 		t.Fatal("LAN should stay ahead")
+	}
+}
+
+// 3.23.39 on the owner's PC: each lone slow check on the LAN (150 points for 90 s) sent calls to Wi-Fi and back
+// again 90 s later, about 3 times an hour. One stall must not outlast the wait before calls move.
+func TestOneStallDoesNotMoveTheCallLine(t *testing.T) {
+	if callSettle <= steadyWindow {
+		t.Fatalf("callSettle %v must be longer than the %v a stall counts against its line", callSettle, steadyWindow)
+	}
+	lan := callScore(80, Quality{Avg: 80, Jitter: 20}, 1, "ethernet", false)
+	wifi := callScore(95, Quality{Avg: 95, Jitter: 20}, 0, "wifi", false)
+	if pick, _ := pickCallLine([]float64{lan, wifi}, 0, 1, false, false); pick != 1 {
+		t.Fatal("with the stall counted Wi-Fi looks better: it becomes the candidate (and must wait callSettle)")
 	}
 }
