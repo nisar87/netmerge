@@ -899,9 +899,13 @@ var (
 	callCandSince time.Time // since when
 )
 
-const callSettle = 30 * time.Second
+// callSettle: between calls, how long a line must stay the better one before calls go there. Longer than
+// steadyWindow, so that one slow check (which counts against its line for steadyWindow) cannot move calls by itself:
+// with 30 s, every lone stall on the LAN sent calls to Wi-Fi and 90 s later back again, about 3 times an hour on the
+// owner's PC (3.23.39). A line that keeps stalling stays behind longer than this and still loses calls.
+const callSettle = steadyWindow + 30*time.Second
 
-// callSettled: between calls, a line found better must stay the better one for 30 s before calls go there
+// callSettled: between calls, a line found better must stay the better one for callSettle before calls go there
 func callSettled(proxy string, now time.Time) bool {
 	if proxy != callCand {
 		callCand, callCandSince = proxy, now
