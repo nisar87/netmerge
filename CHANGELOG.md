@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.23.40
+
+- **One short stall no longer moves the line for calls.** Between calls, NetMerge keeps call apps on the steadier line. A single slow check on a line counted against it for a minute and a half, but calls moved after only 30 seconds, so each brief stall sent calls to the other line and back again soon after, a few times an hour. Now a line has to stay better for longer than one stall counts, so only a line that keeps stalling loses calls. Calls already running were not affected.
+
 ## 3.23.39
 
 - **Calls are no longer set up again every 20 seconds.** Since 3.23.32, a call's connection that got no reply for 10 seconds was treated as lost and routed again, to move calls off a line whose internet had died. But a call's relay often answers only every 20 seconds or so, and a muted person sends almost nothing, so during a whole Teams call its connections were set up again every 20 seconds, with a short wait each time. Now this happens only when NetMerge has found the line without internet, or after a full minute without any reply.
