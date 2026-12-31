@@ -100,3 +100,48 @@ func TestOneStallDoesNotMoveTheCallLine(t *testing.T) {
 		t.Fatal("with the stall counted Wi-Fi looks better: it becomes the candidate (and must wait callSettle)")
 	}
 }
+
+// 3.23.40 on the owner's PC: calls still went to Wi-Fi and back about 5 minutes later, a few times an hour. One slow
+// check stays in the last 30 checks for 5 minutes, and there it raised the LAN's jitter and average enough to put
+// Wi-Fi ahead by more than the margin. As calls see it, a lone stall counts only while it is recent (jumps).
+func TestOneStallInTheLastFiveMinutesDoesNotMoveTheCallLine(t *testing.T) {
+	lanChecks := func(stallAt ...int) []qSample {
+		var l []qSample
+		for i := 0; i < qWindow; i++ {
+			l = append(l, qSample{true, 78 + i%5})
+		}
+		for _, i := range stallAt {
+			l[i] = qSample{true, 1100}
+		}
+		return l
+	}
+	var wifiChecks []qSample
+	for i := 0; i < qWindow; i++ {
+		wifiChecks = append(wifiChecks, qSample{true, 90 + (i%3)*5})
+	}
+	score := func(l []qSample, quality func([]qSample) Quality, kind string) float64 {
+		q := quality(l)
+		return callScore(q.Avg, q, 0, kind, false)
+	}
+	stalled := lanChecks(10)
+	if pick, _ := pickCallLine([]float64{score(stalled, qualityOf, "ethernet"), score(wifiChecks, qualityOf, "wifi")}, 0, 1, false, false); pick != 1 {
+		t.Fatal("the shown quality is meant to count the stall; this test no longer matches the problem it guards against")
+	}
+	lan, wifi := score(stalled, callQuality, "ethernet"), score(wifiChecks, callQuality, "wifi")
+	if lan >= wifi {
+		t.Fatalf("one stall a few minutes ago: LAN %.0f should still beat Wi-Fi %.0f", lan, wifi)
+	}
+	failed := lanChecks()
+	failed[12] = qSample{false, 0}
+	if l := score(failed, callQuality, "ethernet"); l >= wifi {
+		t.Fatalf("one lost check a few minutes ago: LAN %.0f should still beat Wi-Fi %.0f", l, wifi)
+	}
+	// a line that keeps stalling still loses calls
+	lan = score(lanChecks(3, 12, 21), callQuality, "ethernet")
+	if pick, _ := pickCallLine([]float64{lan, wifi}, 0, 1, false, false); pick != 1 {
+		t.Fatalf("3 stalls in 5 minutes: calls should go to Wi-Fi (LAN %.0f, Wi-Fi %.0f)", lan, wifi)
+	}
+	if q := callQuality(make([]qSample, 3)); q != (Quality{}) {
+		t.Fatal("too few checks: no judgement")
+	}
+}

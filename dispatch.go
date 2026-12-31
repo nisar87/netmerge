@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"sort"
@@ -815,7 +816,7 @@ func chooseCallLink(set []*dispLink, callActive bool, s Settings) string {
 	best, cur := -1, -1
 	for i, d := range set {
 		qualMu.Lock()
-		q := qualityOf(qual[d.name])
+		q := callQuality(qual[d.name])
 		qualMu.Unlock()
 		_, jumps, _ := steadiness(d.name, now)
 		// the average of the last checks, not the last one alone: one check's time swings by tens of ms, and the
@@ -865,7 +866,7 @@ func chooseCallLink(set []*dispLink, callActive bool, s Settings) string {
 		}
 		go safely("move call", func() { closeOpen(s, procs, nil, now, "a steadier line for calls") })
 	} else if from != "" && from != set[best].name {
-		logf("calls now use %s (steadier than %s)", set[best].name, from)
+		logf("calls now use %s (steadier than %s: score %.0f against %.0f)", set[best].name, from, scores[best], scores[cur])
 	}
 	return dispCall
 }
@@ -911,6 +912,47 @@ func callSettled(proxy string, now time.Time) bool {
 		callCand, callCandSince = proxy, now
 	}
 	return now.Sub(callCandSince) >= callSettle
+}
+
+// callQuality is a line's last checks (about 5 minutes) as calls see them. A stall (a check that failed or took
+// jumpMs or more) is counted once, as a share of the checks beyond the first stall: it is left out of the average
+// and the jitter. In qualityOf one slow check of a second raised the LAN's jitter by about 60 and its average by
+// about 30 for 5 minutes, so on the owner's PC (3.23.40) each lone stall sent calls to Wi-Fi and back again 5
+// minutes later, a few times an hour, although the 90-s stall weight no longer did. A line that stalls 3 times in 5
+// minutes still loses calls; a stall just now still counts heavily through steadiness (jumps).
+func callQuality(samples []qSample) Quality {
+	if len(samples) < 5 {
+		return Quality{}
+	}
+	stalls, n := 0, 0
+	var sum, jit float64
+	prev, jn := -1, 0
+	for _, s := range samples {
+		if !s.ok || s.ms >= jumpMs {
+			stalls++
+			continue
+		}
+		n++
+		sum += float64(s.ms)
+		if prev >= 0 {
+			jit += math.Abs(float64(s.ms - prev))
+			jn++
+		}
+		prev = s.ms
+	}
+	var q Quality
+	if stalls > 1 {
+		q.Loss = float64(stalls-1) * 100 / float64(len(samples))
+	}
+	if n > 0 {
+		q.Avg = int(sum / float64(n))
+	} else {
+		q.Avg = jumpMs
+	}
+	if jn > 0 {
+		q.Jitter = int(jit / float64(jn))
+	}
+	return q
 }
 
 // callScore: lower is steadier
