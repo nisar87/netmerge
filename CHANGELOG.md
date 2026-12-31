@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.23.41
+
+- **Calls no longer switch lines every few minutes.** Between calls, NetMerge keeps call apps (Teams, Zoom and others) on the steadier line. After 3.23.40, one slow moment on a line could still count against it for about 5 minutes. Calls then moved to the other line and came back a few minutes later, several times an hour. Now one slow moment only counts for a short while. A line that stalls again and again still loses calls, and calls already running are not affected.
+
 ## 3.23.40
 
 - **One short stall no longer moves the line for calls.** Between calls, NetMerge keeps call apps on the steadier line. A single slow check on a line counted against it for a minute and a half, but calls moved after only 30 seconds, so each brief stall sent calls to the other line and back again soon after, a few times an hour. Now a line has to stay better for longer than one stall counts, so only a line that keeps stalling loses calls. Calls already running were not affected.
