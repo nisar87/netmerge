@@ -538,6 +538,7 @@ func (d *dialer) listenUDP(p *plan) (*net.UDPConn, *Line, error) {
 		}
 		c, err := listenUDPOn(iface)
 		if err == nil {
+			sizeUDPBuffers(c)
 			return c, l, nil
 		}
 		lastErr = err
