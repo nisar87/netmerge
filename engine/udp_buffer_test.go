@@ -16,7 +16,7 @@ func TestALinesUDPSocketHoldsAVideoBurst(t *testing.T) {
 	}
 	defer c.Close()
 	sizeUDPBuffers(c)
-	tx, err := net.DialUDP("udp4", nil, c.LocalAddr().(*net.UDPAddr))
+	tx, err := net.DialUDP("udp4", nil, &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: c.LocalAddr().(*net.UDPAddr).Port})
 	if err != nil {
 		t.Fatal(err)
 	}
