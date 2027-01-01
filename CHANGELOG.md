@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.23.42
+
+- **Voice no longer cuts out when someone shares their screen in a call.** A call's packets arriving through NetMerge waited in a small buffer (about 64 KB, Windows' default) until NetMerge passed them on. A shared screen arrives in bursts of hundreds of packets within a few milliseconds; what did not fit was dropped, and because Teams sends voice and the shared screen together, the voice cut out too. The buffer is now 4 MB. In a test, a burst of 150 packets lost 58 of them before and none now.
+
 ## 3.23.41
 
 - **Calls no longer switch lines every few minutes.** Between calls, NetMerge keeps call apps (Teams, Zoom and others) on the steadier line. After 3.23.40, one slow moment on a line could still count against it for about 5 minutes. Calls then moved to the other line and came back a few minutes later, several times an hour. Now one slow moment only counts for a short while. A line that stalls again and again still loses calls, and calls already running are not affected.

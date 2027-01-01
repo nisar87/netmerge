@@ -263,6 +263,9 @@ func (t *udpTable) openFlow(f *udpFlow, m *Metadata, client string, reply replyF
 			break
 		}
 		c, err := listenUDPOn(iface)
+		if err == nil {
+			sizeUDPBuffers(c)
+		}
 		if err != nil {
 			e.log.Warnf("[UDP] %s: %v", l.name, err)
 			continue
@@ -319,6 +322,20 @@ func (t *udpTable) readLoop(s *udpSession) {
 		}
 		_ = s.reply(buf[:n], src, host)
 	}
+}
+
+// udpRecvBuf: a line's UDP socket for an app holds this much that has arrived and not yet been passed on. Windows
+// gives a socket about 64 KB, a call's video (someone sharing a screen) arrives in bursts of hundreds of packets
+// within a few milliseconds, and what does not fit is dropped: the shared screen froze and Teams reported a poor
+// network while audio, small and steady, was fine.
+const (
+	udpRecvBuf = 4 << 20
+	udpSendBuf = 1 << 20
+)
+
+func sizeUDPBuffers(c *net.UDPConn) {
+	_ = c.SetReadBuffer(udpRecvBuf)
+	_ = c.SetWriteBuffer(udpSendBuf)
 }
 
 // udpForget is a UDP flow's "close": there is no connection to break, so the flow is forgotten instead. The app's
