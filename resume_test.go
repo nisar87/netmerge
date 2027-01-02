@@ -123,3 +123,29 @@ func TestSleepInsideASampleIsAWake(t *testing.T) {
 		t.Fatalf("a sleep between samples: %d resumes, want 2", resumes)
 	}
 }
+
+// The sample after a wake measures its interval from before the sleep. That gap is the sleep: it used to be logged
+// as "sampler was held up for 21128 s". A stall with no wake in between is still one.
+func TestSleepIsNotAStall(t *testing.T) {
+	withTempLog(t)
+	clock := time.Now()
+	oldNow, oldHook, oldWake := sampleNow, resumeHook, lastWakeAt
+	sampleNow = func() time.Time { return clock }
+	resumeHook = func() {}
+	t.Cleanup(func() { sampleNow, resumeHook, lastWakeAt = oldNow, oldHook, oldWake })
+	lastWakeAt = time.Time{}
+
+	counterAt := clock
+	if sleptSince(counterAt) {
+		t.Fatal("no wake yet")
+	}
+	clock = clock.Add(6 * time.Hour)
+	sampleTick(counterAt, func() {})
+	if !sleptSince(counterAt) {
+		t.Fatal("a wake after the last counter read must not count as a stall")
+	}
+	counterAt = clock.Add(time.Second)
+	if sleptSince(counterAt) {
+		t.Fatal("a stall after the wake is still a stall")
+	}
+}
