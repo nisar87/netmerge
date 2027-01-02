@@ -173,6 +173,7 @@ var (
 // normal, so without the second check the engine was never reloaded after that sleep.
 func sampleTick(last time.Time, run func()) time.Time {
 	if now := sampleNow(); wokeFromSleep(last, now) {
+		lastWakeAt = now
 		resumeHook()
 		sampleClock.step("handling the wake from sleep", sampleNow())
 	} else if resumeDetected(last, now) {
@@ -183,6 +184,7 @@ func sampleTick(last time.Time, run func()) time.Time {
 	end := sampleNow() // a slow sample is not a sleep on its own (wokeFromSleep asks Windows)
 	if wokeFromSleep(start, end) {
 		logf("the PC slept during a sample (%.0f s)", end.Sub(start).Seconds())
+		lastWakeAt = end
 		resumeHook()
 	}
 	return end
@@ -227,6 +229,13 @@ type mConn struct {
 
 var lastSampleAt, lastCounterAt, lastConnAt time.Time
 
+// lastWakeAt is when the sampler last found a wake from sleep. The sample after a wake measures its interval from
+// before the sleep: that gap is the sleep, not NetMerge being held up, and used to be logged as a stall of hours.
+var lastWakeAt time.Time
+
+// sleptSince tells whether a wake from sleep was found at or after t.
+func sleptSince(t time.Time) bool { return !lastWakeAt.IsZero() && !lastWakeAt.Before(t) }
+
 func sample(slow bool) {
 	now := time.Now()
 	dtSec := 1.0
@@ -264,7 +273,7 @@ func sample(slow bool) {
 		dtC = cNow.Sub(lastCounterAt).Seconds()
 	}
 	loadNote := stallLoad(time.Duration(dtC * float64(time.Second)))
-	if dtC > 2.2 && stalls.note(cNow, time.Duration(dtC*float64(time.Second)), sampleClock.top()) {
+	if dtC > 2.2 && !sleptSince(lastCounterAt) && stalls.note(cNow, time.Duration(dtC*float64(time.Second)), sampleClock.top()) {
 		logf("sampler was held up for %.1f s; slow steps: %s%s", dtC, sampleClock.slowest(300*time.Millisecond), loadNote)
 	}
 	sampleClock.reset(cNow)
